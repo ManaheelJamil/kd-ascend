@@ -31,6 +31,17 @@ export type StoredFile = {
   label?: string;
 };
 
+export type IdDocKind = 'studentPass' | 'ic';
+export type IdDocSide = 'front' | 'back';
+/** Same shape the mobile app saves: each chosen document has a front and a back side. */
+export type IdentityDocuments = Partial<Record<IdDocKind, { front: StoredFile; back: StoredFile }>>;
+
+export const ID_DOCS: { key: IdDocKind; label: string }[] = [
+  { key: 'studentPass', label: 'Student Pass' },
+  { key: 'ic', label: 'Identity Card (IC)' },
+];
+export const SIDE_LABEL: Record<IdDocSide, string> = { front: 'Front Side', back: 'Back Side' };
+
 export type Payout =
   | { method: 'paynow'; paynowName: string; paynowId: string }
   | {
@@ -51,6 +62,8 @@ export type UserDoc = {
   status: AccountStatus;
   profile?: PersonalInfo;
   identityDocument?: StoredFile | null;
+  /** Student Pass / IC, front and back (from the app or the admin form). */
+  identityDocuments?: IdentityDocuments;
   /** Extra documents added by an admin. */
   documents?: StoredFile[];
   payout?: Payout;

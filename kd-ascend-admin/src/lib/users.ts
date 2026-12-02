@@ -15,7 +15,8 @@ import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { auth, db, getSecondaryAuth, storage } from './firebase';
 import { firestoreFileUrl, isFirestoreFile, saveFileToFirestore } from './fileStore';
 import { resubmitLabels } from './resubmit';
-import type { AccountStatus, Payout, PersonalInfo, StoredFile, UserDoc } from './types';
+import { ID_DOCS, SIDE_LABEL } from './types';
+import type { AccountStatus, IdDocKind, IdDocSide, IdentityDocuments, Payout, PersonalInfo, StoredFile, UserDoc } from './types';
 
 const usersCol = collection(db, 'users');
 const userRef = (uid: string) => doc(db, 'users', uid);
@@ -202,6 +203,19 @@ export const updatePayout = (uid: string, payout: Payout) =>
 
 /** Marks one of the user's documents as verified / rejected. */
 export async function setDocumentStatus(user: UserDoc, which: DocumentRef, status: 'verified' | 'rejected') {
+  if (which.kind === 'idSide') {
+    const pair = user.identityDocuments?.[which.doc];
+    if (!pair) return;
+    const file = pair[which.side];
+    const identityDocuments = { ...user.identityDocuments, [which.doc]: { ...pair, [which.side]: { ...file, status } } };
+    // The old single field holds the first front side: keep its status in step.
+    const samePrimary = user.identityDocument && user.identityDocument.path === file.path;
+    return updateDoc(userRef(user.uid), {
+      identityDocuments,
+      ...(samePrimary ? { identityDocument: { ...user.identityDocument, status } } : {}),
+      updatedAt: serverTimestamp(),
+    });
+  }
   if (which.kind === 'identity' && user.identityDocument) {
     return updateDoc(userRef(user.uid), {
       identityDocument: { ...user.identityDocument, status, reviewedAt: serverTimestamp() },
@@ -220,14 +234,28 @@ export async function setDocumentStatus(user: UserDoc, which: DocumentRef, statu
   }
 }
 
-export type DocumentRef = { kind: 'identity' } | { kind: 'statement' } | { kind: 'extra'; index: number };
+export type DocumentRef =
+  | { kind: 'identity' }
+  | { kind: 'idSide'; doc: IdDocKind; side: IdDocSide }
+  | { kind: 'statement' }
+  | { kind: 'extra'; index: number };
 
 export type UserDocument = { ref: DocumentRef; label: string; file: StoredFile };
 
 /** Every document the user has, in display order. */
 export function listDocuments(user: UserDoc): UserDocument[] {
   const out: UserDocument[] = [];
-  if (user.identityDocument) {
+  const idDocs = user.identityDocuments;
+  const hasSides = !!(idDocs?.studentPass || idDocs?.ic);
+  if (hasSides) {
+    for (const doc of ID_DOCS) {
+      const pair = idDocs?.[doc.key];
+      if (!pair) continue;
+      (['front', 'back'] as const).forEach((side) => {
+        if (pair[side]) out.push({ ref: { kind: 'idSide', doc: doc.key, side }, label: `${doc.label} — ${SIDE_LABEL[side]}`, file: pair[side] });
+      });
+    }
+  } else if (user.identityDocument) {
     out.push({ ref: { kind: 'identity' }, label: user.identityDocument.label || 'Identity Document', file: user.identityDocument });
   }
   (user.documents ?? []).forEach((file, index) =>
@@ -269,6 +297,27 @@ export async function uploadFile(uid: string, folder: string, file: File, label?
   }
 }
 
+/** A side is a newly chosen File or a file already on record. */
+export type IdDocsInput = Partial<Record<IdDocKind, { front: File | StoredFile; back: File | StoredFile }>>;
+
+/** Uploads new sides and returns what to save, labelled the same way as the app. */
+async function saveIdentityDocuments(uid: string, input: IdDocsInput): Promise<{ identityDocuments: IdentityDocuments; primary: StoredFile | null }> {
+  const out: IdentityDocuments = {};
+  for (const doc of ID_DOCS) {
+    const pair = input[doc.key];
+    if (!pair?.front || !pair?.back) continue;
+    const save = async (side: IdDocSide, f: File | StoredFile): Promise<StoredFile> => {
+      const label = `${doc.label} — ${SIDE_LABEL[side]}`;
+      if (typeof File !== 'undefined' && f instanceof File) return uploadFile(uid, 'identity', f, label);
+      return { ...(f as StoredFile), label };
+    };
+    out[doc.key] = { front: await save('front', pair.front), back: await save('back', pair.back) };
+  }
+  const first = out.studentPass?.front ?? out.ic?.front ?? null;
+  const label = first ? (out.studentPass ? 'Student Pass' : 'Identity Card (IC)') : '';
+  return { identityDocuments: out, primary: first ? { ...first, label } : null };
+}
+
 export type NewUserInput = {
   fullName: string;
   email: string;
@@ -280,7 +329,7 @@ export type NewUserInput = {
   nationality: string;
   dateOfBirth: string;
   placeOfBirth: string;
-  documents: { label: string; file: File }[];
+  identityDocuments: IdDocsInput;
   payout: Payout;
 };
 
@@ -294,9 +343,7 @@ export async function createUser(input: NewUserInput): Promise<string> {
   const uid = cred.user.uid;
   await signOut(secondaryAuth);
 
-  const documents: StoredFile[] = [];
-  for (const d of input.documents) documents.push(await uploadFile(uid, 'documents', d.file, d.label));
-  const [identityDocument, ...extra] = documents;
+  const { identityDocuments, primary } = await saveIdentityDocuments(uid, input.identityDocuments);
 
   const profile: PersonalInfo = {
     fullName: input.fullName.trim(),
@@ -317,8 +364,9 @@ export async function createUser(input: NewUserInput): Promise<string> {
     onboardingStep: 'done',
     status: 'approved',
     profile,
-    identityDocument: identityDocument ?? null,
-    documents: extra,
+    identityDocument: primary,
+    identityDocuments,
+    documents: [],
     payout: input.payout,
     createdBy: 'admin',
     createdAt: serverTimestamp(),
@@ -343,7 +391,7 @@ export type UpdateUserInput = {
   nationality: string;
   dateOfBirth: string;
   placeOfBirth: string;
-  documents: { label: string; file?: File; existing?: StoredFile }[];
+  identityDocuments: IdDocsInput;
   payout: Payout;
 };
 
@@ -371,12 +419,7 @@ async function patchUserAuth(uid: string, email?: string, password?: string) {
 
 /** Updates an existing user profile (Firestore) and login email/password when provided. */
 export async function updateUser(input: UpdateUserInput): Promise<void> {
-  const stored: StoredFile[] = [];
-  for (const d of input.documents) {
-    if (d.file) stored.push(await uploadFile(input.uid, 'documents', d.file, d.label));
-    else if (d.existing) stored.push({ ...d.existing, ...(d.label.trim() ? { label: d.label.trim() } : {}) });
-  }
-  const [identityDocument, ...extra] = stored;
+  const { identityDocuments, primary } = await saveIdentityDocuments(input.uid, input.identityDocuments);
 
   const profile: PersonalInfo = {
     fullName: input.fullName.trim(),
@@ -398,8 +441,8 @@ export async function updateUser(input: UpdateUserInput): Promise<void> {
     email: nextEmail,
     phone: input.phone,
     profile,
-    identityDocument: identityDocument ?? null,
-    documents: extra,
+    identityDocument: primary,
+    identityDocuments,
     payout: input.payout,
     updatedAt: serverTimestamp(),
   });

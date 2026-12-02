@@ -3,33 +3,47 @@
 import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Check, Copy, Plus, RefreshCw, Upload, X } from 'lucide-react';
+import { ArrowLeft, Check, Copy, RefreshCw, Upload, X } from 'lucide-react';
 import { FormSuccessModal } from '@/components/FormSuccessModal';
 import { Button, Card, DateInput, ErrorNote, Field, PageShell, Select, TextArea, TextInput, cn, ui } from '@/components/ui';
-import { createUser, updateUser } from '@/lib/users';
+import { createUser, updateUser, type IdDocsInput } from '@/lib/users';
 import { fileSize, generatePassword, isEmail, isNric, toE164 } from '@/lib/format';
 import { COUNTRIES, GENDERS, SINGAPORE_BANKS } from '@/lib/options';
 import { authErrorMessage } from '@/context/AdminAuth';
-import type { Payout, StoredFile, UserDoc } from '@/lib/types';
+import { ID_DOCS, SIDE_LABEL } from '@/lib/types';
+import type { IdDocKind, IdDocSide, Payout, StoredFile, UserDoc } from '@/lib/types';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const ACCEPT = 'image/png,image/jpeg,application/pdf';
 
-type DocSlot = { id: number; label: string; file: File | null; existing?: StoredFile | null; error?: string };
+type SideFile = { file: File | null; existing: StoredFile | null; error?: string };
+type IdDraft = Record<IdDocKind, Record<IdDocSide, SideFile>>;
 type Errors = Partial<Record<string, string>>;
 
-function docsFromUser(user: UserDoc): DocSlot[] {
-  const slots: DocSlot[] = [];
-  let id = 1;
-  if (user.identityDocument) {
-    slots.push({ id: id++, label: user.identityDocument.label || 'Identity Document', file: null, existing: user.identityDocument });
+const emptySide = (): SideFile => ({ file: null, existing: null });
+const emptyDraft = (): IdDraft => ({
+  studentPass: { front: emptySide(), back: emptySide() },
+  ic: { front: emptySide(), back: emptySide() },
+});
+
+/** What the user already has, so the edit form opens pre-filled (same as the app). */
+function draftFromUser(user: UserDoc): { draft: IdDraft; kind: IdDocKind | null } {
+  const draft = emptyDraft();
+  const d = user.identityDocuments;
+  for (const doc of ID_DOCS) {
+    const pair = d?.[doc.key];
+    if (pair) draft[doc.key] = { front: { file: null, existing: pair.front ?? null }, back: { file: null, existing: pair.back ?? null } };
   }
-  (user.documents ?? []).forEach((d) => {
-    slots.push({ id: id++, label: d.label || d.name, file: null, existing: d });
-  });
-  if (!slots.length) slots.push({ id: 1, label: 'Student ID Card', file: null });
-  return slots;
+  let kind: IdDocKind | null = d?.studentPass ? 'studentPass' : d?.ic ? 'ic' : null;
+  // Accounts from before front / back: show the single old document as a front side.
+  if (!kind && user.identityDocument) {
+    kind = /student/i.test(user.identityDocument.label ?? '') ? 'studentPass' : 'ic';
+    draft[kind].front.existing = user.identityDocument;
+  }
+  return { draft, kind };
 }
+
+const hasSide = (s: SideFile) => !!(s.file || s.existing);
 
 function formFromUser(user: UserDoc) {
   const p = user.profile;
@@ -52,62 +66,36 @@ function formFromUser(user: UserDoc) {
   };
 }
 
-function DocumentSlot({
-  slot,
-  onChange,
-  onRemove,
-  canRemove,
-}: {
-  slot: DocSlot;
-  onChange: (next: DocSlot) => void;
-  onRemove: () => void;
-  canRemove: boolean;
-}) {
+function SideUpload({ title, value, onChange }: { title: string; value: SideFile; onChange: (next: SideFile) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
-  const hasFile = !!slot.file || !!slot.existing;
 
   const pick = (file: File | undefined) => {
     if (!file) return;
-    if (!ACCEPT.split(',').includes(file.type)) return onChange({ ...slot, error: 'Please choose a PNG, JPG or PDF file.' });
-    if (file.size > MAX_BYTES) return onChange({ ...slot, error: 'This file is larger than 5MB.' });
-    onChange({ ...slot, file, existing: null, error: undefined });
+    if (!ACCEPT.split(',').includes(file.type)) return onChange({ ...value, error: 'Please choose a PNG, JPG or PDF file.' });
+    if (file.size > MAX_BYTES) return onChange({ ...value, error: 'This file is larger than 5MB.' });
+    onChange({ file, existing: null, error: undefined });
   };
 
-  const clearFile = () => onChange({ ...slot, file: null, existing: null });
-
-  const displayName = slot.file?.name ?? slot.existing?.name ?? '';
-  const displaySize = slot.file?.size ?? slot.existing?.size ?? null;
+  const displayName = value.file?.name ?? value.existing?.name ?? '';
+  const displaySize = value.file?.size ?? value.existing?.size ?? null;
 
   return (
-    <div className="relative rounded-control border border-field p-[18px]">
-      {canRemove ? (
-        <button
-          type="button"
-          onClick={onRemove}
-          aria-label="Remove document"
-          className="absolute -top-3 -right-3 grid size-7 place-items-center rounded-full border border-field bg-white text-muted shadow-sm hover:text-danger"
-        >
-          <X className="size-4" />
-        </button>
-      ) : null}
-      <input
-        value={slot.label}
-        onChange={(e) => onChange({ ...slot, label: e.target.value })}
-        placeholder="Document Name here"
-        className="h-11 w-full rounded-control border border-field px-[18px] text-[15.8px] outline-none placeholder:text-[#0a0a0a]/50 focus:border-brand"
-      />
-      {hasFile ? (
-        <div className="mt-[13px] flex items-center gap-[13px] rounded-control border border-dashed border-dash px-[29px] py-7">
+    <div>
+      <p className="text-[15.8px] font-semibold text-ink">
+        {title} <span className="text-danger">*</span>
+      </p>
+      {hasSide(value) ? (
+        <div className="mt-[10px] flex items-center gap-[13px] rounded-control border border-dashed border-dash px-[29px] py-7">
           <span className="grid size-[45px] place-items-center rounded-control bg-brand/10 text-brand">
             <Upload className="size-5" />
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[15.8px] font-medium text-ink">{displayName}</p>
             {displaySize != null ? <p className="text-[13.5px] text-muted">{fileSize(displaySize)}</p> : null}
-            {slot.existing && !slot.file ? <p className="text-[13px] text-muted">Current file on record</p> : null}
+            {value.existing && !value.file ? <p className="text-[13px] text-muted">Current file on record</p> : null}
           </div>
-          <button type="button" onClick={clearFile} aria-label="Remove file" className="text-ink hover:text-danger">
+          <button type="button" onClick={() => onChange(emptySide())} aria-label={`Remove ${title}`} className="text-ink hover:text-danger">
             <X className="size-5" />
           </button>
         </div>
@@ -126,8 +114,8 @@ function DocumentSlot({
             pick(e.dataTransfer.files?.[0]);
           }}
           className={cn(
-            'mt-[13px] flex h-[150px] w-full flex-col items-center justify-center rounded-control border border-dashed transition',
-            drag ? 'border-brand bg-brand/5' : 'border-dash hover:bg-page',
+            'mt-[10px] flex h-[150px] w-full flex-col items-center justify-center rounded-control border border-dashed transition',
+            value.error ? 'border-danger' : drag ? 'border-brand bg-brand/5' : 'border-dash hover:bg-page',
           )}
         >
           <Upload className="size-6 text-ink" strokeWidth={1.6} />
@@ -135,8 +123,17 @@ function DocumentSlot({
           <span className="mt-1 text-[13.5px] font-medium text-muted">PNG, JPG or PDF (max. 5MB)</span>
         </button>
       )}
-      {slot.error ? <p className="mt-2 text-[13px] text-danger">{slot.error}</p> : null}
-      <input ref={input} type="file" accept={ACCEPT} className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+      {value.error ? <p className="mt-2 text-[13px] text-danger">{value.error}</p> : null}
+      <input
+        ref={input}
+        type="file"
+        accept={ACCEPT}
+        className="hidden"
+        onChange={(e) => {
+          pick(e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
     </div>
   );
 }
@@ -158,7 +155,6 @@ export function UserForm(props: UserFormProps) {
   const isEdit = props.mode === 'edit';
   const user = isEdit ? props.user : null;
   const router = useRouter();
-  const nextId = useRef(isEdit ? docsFromUser(user!).length + 1 : 2);
   const previousEmail = useMemo(() => (user?.email ?? '').trim().toLowerCase(), [user?.email]);
 
   const [form, setForm] = useState(() =>
@@ -187,7 +183,9 @@ export function UserForm(props: UserFormProps) {
   const [bankStatement] = useState<StoredFile | null>(() =>
     user?.payout?.method === 'bank' ? (user.payout.statement ?? null) : null,
   );
-  const [docs, setDocs] = useState<DocSlot[]>(() => (isEdit ? docsFromUser(user!) : [{ id: 1, label: 'Student ID Card', file: null }]));
+  const initialDocs = useMemo(() => (isEdit ? draftFromUser(user!) : { draft: emptyDraft(), kind: null }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [idDraft, setIdDraft] = useState<IdDraft>(initialDocs.draft);
+  const [docKind, setDocKind] = useState<IdDocKind | null>(initialDocs.kind);
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -214,6 +212,12 @@ export function UserForm(props: UserFormProps) {
     const passwordTouched = form.password.length > 0;
     if (passwordRequired || passwordTouched) {
       if (form.password.length < 8) e.password = 'Password must be at least 8 characters.';
+    }
+    if (!docKind) e.docKind = 'Please select the document type.';
+    else {
+      const label = ID_DOCS.find((d) => d.key === docKind)!.label;
+      if (!hasSide(idDraft[docKind].front)) e.docFront = `Please upload the front side of your ${label}.`;
+      if (!hasSide(idDraft[docKind].back)) e.docBack = `Please upload the back side of your ${label}.`;
     }
     if (method === 'paynow') {
       if (!form.paynowName.trim()) e.paynowName = 'Please enter the PayNow name.';
@@ -246,15 +250,14 @@ export function UserForm(props: UserFormProps) {
       return;
     }
     const payout = buildPayout();
-    const documentPayload = docs
-      .filter((d) => d.file || d.existing)
-      .map((d) => ({
-        label: d.label.trim() || d.file?.name || d.existing?.name || 'Document',
-        ...(d.file ? { file: d.file } : { existing: d.existing! }),
-      }));
-    const newUploads = docs
-      .filter((d): d is DocSlot & { file: File } => !!d.file)
-      .map((d) => ({ label: d.label.trim() || d.file.name, file: d.file }));
+    // The chosen document, plus the other one if it is already complete on record (as the app does).
+    const identityDocuments: IdDocsInput = {};
+    for (const doc of ID_DOCS) {
+      const { front, back } = idDraft[doc.key];
+      const f = front.file ?? front.existing;
+      const b = back.file ?? back.existing;
+      if (f && b && (doc.key === docKind || (!front.file && !back.file))) identityDocuments[doc.key] = { front: f, back: b };
+    }
 
     setSaving(true);
     try {
@@ -272,7 +275,7 @@ export function UserForm(props: UserFormProps) {
           nationality: form.nationality,
           dateOfBirth: form.dateOfBirth,
           placeOfBirth: form.nationality,
-          documents: documentPayload,
+          identityDocuments,
           payout,
         });
         setUpdated(true);
@@ -288,7 +291,7 @@ export function UserForm(props: UserFormProps) {
           nationality: form.nationality,
           dateOfBirth: form.dateOfBirth,
           placeOfBirth: form.nationality,
-          documents: newUploads,
+          identityDocuments,
           payout,
         });
         setCreated({ uid, email: form.email.trim().toLowerCase(), password: form.password });
@@ -389,29 +392,41 @@ export function UserForm(props: UserFormProps) {
           </Card>
 
           <Card pad="lg">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-x-[45px] gap-y-3">
               <h2 className={ui.sectionTitleSm}>Document Upload</h2>
-              <Button
-                type="button"
-                variant="soft"
-                className="h-[38px] text-[13.5px]"
-                onClick={() => setDocs((d) => [...d, { id: nextId.current++, label: '', file: null }])}
-              >
-                <Plus className="size-4" />
-                Add Document
-              </Button>
-            </div>
-            <div className="mt-[27px] flex flex-col gap-[26px]">
-              {docs.map((slot) => (
-                <DocumentSlot
-                  key={slot.id}
-                  slot={slot}
-                  canRemove={docs.length > 1}
-                  onChange={(next) => setDocs((all) => all.map((d) => (d.id === slot.id ? next : d)))}
-                  onRemove={() => setDocs((all) => all.filter((d) => d.id !== slot.id))}
+              {ID_DOCS.map((doc) => (
+                <Radio
+                  key={doc.key}
+                  checked={docKind === doc.key}
+                  label={doc.label}
+                  onSelect={() => {
+                    setDocKind(doc.key);
+                    setErrors((x) => ({ ...x, docKind: undefined, docFront: undefined, docBack: undefined }));
+                  }}
                 />
               ))}
             </div>
+            <p className="mt-2 text-[13.5px] text-muted">Choose one document, then upload both the front and the back side.</p>
+            {errors.docKind ? <p className="mt-2 text-[13px] text-danger">{errors.docKind}</p> : null}
+            {docKind ? (
+              <div className="mt-[27px] grid gap-[26px] md:grid-cols-2">
+                {(['front', 'back'] as const).map((side) => {
+                  const errKey = side === 'front' ? 'docFront' : 'docBack';
+                  const value = idDraft[docKind][side];
+                  return (
+                    <SideUpload
+                      key={`${docKind}-${side}`}
+                      title={`${ID_DOCS.find((d) => d.key === docKind)!.label} — ${SIDE_LABEL[side]}`}
+                      value={{ ...value, error: value.error ?? errors[errKey] }}
+                      onChange={(next) => {
+                        setIdDraft((all) => ({ ...all, [docKind]: { ...all[docKind], [side]: next } }));
+                        if (errors[errKey]) setErrors((x) => ({ ...x, [errKey]: undefined }));
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            ) : null}
           </Card>
 
           <Card pad="lg">
