@@ -17,7 +17,9 @@ export type TemplateName =
   | 'accountApproved'
   | 'accountRejected'
   | 'accountBlacklisted'
-  | 'accountRestored';
+  | 'accountRestored'
+  | 'bookingConfirmed'
+  | 'bookingNotConfirmed';
 
 export type TemplateVars = {
   appName?: string;
@@ -29,6 +31,13 @@ export type TemplateVars = {
   reason?: string | null;
   /** Shown in "If this wasn't you, contact …" lines. */
   supportEmail?: string | null;
+  /** Booking emails: the job the member applied for. */
+  jobTitle?: string | null;
+  corporateName?: string | null;
+  eventDate?: string | null;
+  eventTime?: string | null;
+  location?: string | null;
+  bookingCode?: string | null;
 };
 
 export type RenderedEmail = { subject: string; html: string; text: string };
@@ -42,11 +51,27 @@ export const TEMPLATE_LIST: { name: TemplateName; label: string; when: string }[
   { name: 'accountRejected', label: 'Application rejected', when: 'An admin rejects a user' },
   { name: 'accountBlacklisted', label: 'Account blocked', when: 'An admin blacklists a user' },
   { name: 'accountRestored', label: 'Account restored', when: 'An admin removes a user from the blacklist' },
+  { name: 'bookingConfirmed', label: 'Booking confirmed', when: 'An admin approves a job application' },
+  { name: 'bookingNotConfirmed', label: 'Booking not confirmed', when: 'An admin rejects a job application' },
 ];
+
+/** Templates whose header (logo + title) is one ready-made image in /public/email. Others get the logo image and an HTML title. */
+const TITLE_IMAGES = new Set<TemplateName>([
+  'verifyEmail',
+  'resetCode',
+  'resetLink',
+  'passwordChanged',
+  'accountApproved',
+  'accountRejected',
+  'accountBlacklisted',
+  'accountRestored',
+]);
 
 export const isTemplateName = (v: string): v is TemplateName => TEMPLATE_LIST.some((t) => t.name === v);
 
 const NAVY = '#242239';
+/** Background of the header artwork, so the HTML title row blends in. */
+const HEADER_BG = '#242238';
 const INK = '#060702';
 const MUTED = '#5E5E5E';
 const ORANGE = '#FF8241';
@@ -67,7 +92,7 @@ export function firstName(full?: string | null) {
   return n ? n.charAt(0).toUpperCase() + n.slice(1) : '';
 }
 
-type Block = { title: string; paragraphs: string[]; code?: string; after?: string[]; illustration?: boolean; button?: { label: string; href: string } };
+type Block = { title: string; paragraphs: string[]; details?: [string, string][]; code?: string; after?: string[]; illustration?: boolean; button?: { label: string; href: string } };
 
 function codeBoxes(code: string) {
   const cells = code
@@ -86,6 +111,21 @@ function codeBoxes(code: string) {
   </td></tr>`;
 }
 
+function detailsTable(rows: [string, string][]) {
+  const tr = rows
+    .map(
+      ([k, v], i) =>
+        `<tr><td style="padding:${i ? 10 : 0}px 0 0;font:400 15px/22px ${FONT};color:${MUTED};width:42%;vertical-align:top">${esc(k)}</td>` +
+        `<td style="padding:${i ? 10 : 0}px 0 0;font:600 15px/22px ${FONT};color:${INK};text-align:right;vertical-align:top">${esc(v)}</td></tr>`,
+    )
+    .join('');
+  return `<tr><td class="cw" style="padding:24px 41px 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PEACH};border-radius:14px">
+      <tr><td style="padding:18px 20px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${tr}</table></td></tr>
+    </table>
+  </td></tr>`;
+}
+
 function para(html: string, top: number) {
   return `<tr><td class="p" align="center" style="padding:${top}px 46px 0;font:400 18px/27px ${FONT};color:${INK};text-align:center">${html}</td></tr>`;
 }
@@ -97,6 +137,7 @@ function layout(name: TemplateName, appName: string, b: Block) {
   const body = [
     para(b.paragraphs[0], 46),
     ...b.paragraphs.slice(1).map((p) => para(p, 27)),
+    b.details?.length ? detailsTable(b.details) : '',
     b.code ? codeBoxes(b.code) : '',
     b.button
       ? `<tr><td class="cw" align="center" style="padding:24px 41px 0">
@@ -123,10 +164,18 @@ function layout(name: TemplateName, appName: string, b: Block) {
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F6F6F6">
     <tr><td align="center" style="padding:24px 0">
       <table role="presentation" class="card" width="544" cellpadding="0" cellspacing="0" style="width:544px;max-width:544px;background:#FFFFFF;border-radius:20px;overflow:hidden">
-        <tr><td style="background:${NAVY};font-size:0;line-height:0">
+        ${
+          TITLE_IMAGES.has(name)
+            ? `<tr><td style="background:${NAVY};font-size:0;line-height:0">
           <img src="${base}/email/header-${name}.jpg" width="544" alt="${esc(appName)} — ${esc(b.title)}"
             style="display:block;width:100%;max-width:544px;height:auto;border:0;color:#FFFFFF;font:600 22px/30px ${FONT};text-align:center">
+        </td></tr>`
+            : `<tr><td style="background:${HEADER_BG};font-size:0;line-height:0">
+          <img src="${base}/email/header-top.jpg" width="544" alt="${esc(appName)}"
+            style="display:block;width:100%;max-width:544px;height:auto;border:0">
         </td></tr>
+        <tr><td align="center" style="background:${HEADER_BG};padding:4px 24px 40px;font:600 29px/38px ${FONT};color:#FFFFFF;text-align:center">${esc(b.title)}</td></tr>`
+        }
         ${body}
       </table>
       <p style="margin:16px 0 0;font:400 12px/18px ${FONT};color:#A7A7A7">© ${new Date().getFullYear()} ${esc(appName)}. This is an automated message.</p>
@@ -136,7 +185,7 @@ function layout(name: TemplateName, appName: string, b: Block) {
 }
 
 const toText = (b: Block) =>
-  [b.title, '', ...b.paragraphs.map(strip), b.code ? `\nYour code: ${b.code}\n` : '', b.button ? `\n${b.button.label}: ${b.button.href}\n` : '', ...(b.after ?? []).map(strip)]
+  [b.title, '', ...b.paragraphs.map(strip), ...(b.details ?? []).map(([k, v]) => `${k}: ${v}`), b.code ? `\nYour code: ${b.code}\n` : '', b.button ? `\n${b.button.label}: ${b.button.href}\n` : '', ...(b.after ?? []).map(strip)]
     .join('\n')
     .replace(/\n{3,}/g, '\n\n');
 
@@ -235,6 +284,44 @@ export function renderEmail(name: TemplateName, vars: TemplateVars = {}): Render
         after: [`If you think this is a mistake, ${contact}.`],
       };
       break;
+    case 'bookingConfirmed':
+    case 'bookingNotConfirmed': {
+      const job = vars.jobTitle?.trim() || 'the job';
+      const details: [string, string][] = [];
+      if (vars.jobTitle) details.push(['Job', vars.jobTitle]);
+      if (vars.corporateName) details.push(['Company', vars.corporateName]);
+      if (vars.eventDate) details.push(['Date', vars.eventDate]);
+      if (vars.eventTime) details.push(['Time', vars.eventTime]);
+      if (vars.location) details.push(['Location', vars.location]);
+      if (name === 'bookingConfirmed') {
+        if (vars.bookingCode) details.push(['Booking ID', vars.bookingCode]);
+        subject = `Booking confirmed: ${job}`;
+        b = {
+          title: 'Booking Confirmed',
+          paragraphs: [
+            hello,
+            `Great news — your application for <b>${esc(job)}</b> has been approved and your booking is confirmed.`,
+          ],
+          details,
+          after: [
+            'You can see the details any time under My Bookings in the app. Please arrive on time.',
+            `Can’t make it? Cancel in the app as early as possible — cancelling less than 24 hours before the shift may lead to a penalty.`,
+          ],
+        };
+      } else {
+        subject = `Booking not confirmed: ${job}`;
+        b = {
+          title: 'Booking Not Confirmed',
+          paragraphs: [
+            hello,
+            `Thank you for applying for <b>${esc(job)}</b>. Unfortunately your booking could not be confirmed this time.${reason}`,
+          ],
+          details,
+          after: ['Keep an eye on the app — new jobs are posted regularly and you’re welcome to apply again.'],
+        };
+      }
+      break;
+    }
     case 'accountRestored':
       subject = `Your ${appName} account is active again`;
       b = {
@@ -252,4 +339,10 @@ export const SAMPLE_VARS: TemplateVars = {
   code: '059426',
   link: 'https://kd-ascend.vercel.app/reset-password?token=sample',
   reason: 'The identity document was not clear enough to read.',
+  jobTitle: 'Event Crew',
+  corporateName: 'Marina Events Pte Ltd',
+  eventDate: '14 Feb 2026',
+  eventTime: '6:00 PM to 12:00 AM',
+  location: 'Marina Bay Sands',
+  bookingCode: '20260214_aB3kQ',
 };

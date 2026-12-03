@@ -1,6 +1,7 @@
 'use client';
 
-import { createContext, useCallback, useContext, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { EMAIL_EVENT } from '@/lib/emailNotify';
 import { Check, X } from 'lucide-react';
 import { cn } from './ui';
 
@@ -25,10 +26,20 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     (message: string, tone: ToastItem['tone']) => {
       const id = Date.now() + Math.floor(Math.random() * 1000);
       setItems((list) => [...list, { id, message, tone }]);
-      window.setTimeout(() => dismiss(id), 3200);
+      window.setTimeout(() => dismiss(id), tone === 'error' ? 7000 : 3200);
     },
     [dismiss],
   );
+
+  // Email results from admin actions (see lib/emailNotify.ts).
+  useEffect(() => {
+    const onEmail = (e: Event) => {
+      const d = (e as CustomEvent<{ ok: boolean; message: string }>).detail;
+      if (d) push(d.message, d.ok ? 'success' : 'error');
+    };
+    window.addEventListener(EMAIL_EVENT, onEmail);
+    return () => window.removeEventListener(EMAIL_EVENT, onEmail);
+  }, [push]);
 
   return (
     <ToastContext.Provider value={{ success: (m) => push(m, 'success'), error: (m) => push(m, 'error') }}>

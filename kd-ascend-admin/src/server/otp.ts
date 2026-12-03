@@ -185,12 +185,33 @@ async function displayName(user: UserRecord): Promise<string | null> {
   }
 }
 
+/**
+ * Emails a template to a user. Uses the login (Auth) email, or the profile email if the login has none.
+ * Throws with a readable message when it can't send.
+ */
+export async function sendUserEmail(
+  uid: string,
+  template: Parameters<typeof sendTemplate>[2],
+  vars: Record<string, string | null> = {},
+): Promise<string> {
+  const user = await adminAuth()
+    .getUser(uid)
+    .catch(() => null);
+  let to = user?.email ?? '';
+  if (!to) {
+    const snap = await adminDb().doc(`users/${uid}`).get();
+    to = (snap.get('email') as string | undefined)?.trim() ?? '';
+  }
+  if (!to) throw new Error('This user has no email address.');
+  const name = user ? await displayName(user) : null;
+  await sendTemplate(mailSettings(), to, template, { name, ...vars });
+  return to;
+}
+
 /** Sends a template to a user without ever failing the request that triggered it. */
 export async function notifyUser(uid: string, template: Parameters<typeof sendTemplate>[2], vars: Record<string, string | null> = {}) {
   try {
-    const user = await adminAuth().getUser(uid);
-    if (!user.email) return false;
-    await sendTemplate(mailSettings(), user.email, template, { name: await displayName(user), ...vars });
+    await sendUserEmail(uid, template, vars);
     return true;
   } catch (e) {
     console.error(`[email] ${template} to ${uid} failed`, e);
