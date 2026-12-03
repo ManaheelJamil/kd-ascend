@@ -9,6 +9,7 @@ import { JobStatusPicker } from '@/components/JobBits';
 import { JobStatusConfirmDialog } from '@/components/JobDialogs';
 import { Button, Card, DateInput, ErrorNote, Field, PageShell, TextArea, TextInput, cn, control, controlHeight, ui } from '@/components/ui';
 import { subscribeCorporates, type Corporate } from '@/lib/corporates';
+import { formatEventTime, parseEventTimeRange, to24h } from '@/lib/jobSchedule';
 import {
   createJob,
   emptyJobInput,
@@ -33,7 +34,8 @@ function validate(form: JobInput, publish: boolean): JobErrors {
   if (!form.description.trim()) errors.description = 'Enter a job description.';
   if (!form.salary.trim()) errors.salary = 'Enter salary per hour.';
   if (!form.eventDate) errors.eventDate = 'Pick the event date.';
-  if (!form.eventTime.trim()) errors.eventTime = 'Enter event time.';
+  if (!form.eventTime.trim()) errors.eventTime = 'Pick the start and end time.';
+  else if (!parseEventTimeRange(form.eventTime)) errors.eventTime = 'Pick the start and end time again.';
   if (!form.slotsMale.trim()) errors.slotsMale = 'Enter slots for men.';
   else if (!/^\d+$/.test(form.slotsMale.trim())) errors.slotsMale = 'Use a whole number.';
   if (!form.slotsFemale.trim()) errors.slotsFemale = 'Enter slots for women.';
@@ -132,25 +134,61 @@ function CorporateSearchSelect({
   );
 }
 
+/**
+ * Start and end time pickers. Stored as "6:30 PM - 9:00 PM", the only format the app,
+ * conflict checks and shift reminders can read. An end earlier than the start means it ends the next day.
+ */
 function EventTimeInput({
   value,
   onChange,
   invalid,
-  ...rest
-}: React.InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }) {
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  invalid?: boolean;
+}) {
+  const parsed = parseEventTimeRange(value || '');
+  const [start, setStart] = useState(parsed ? to24h(parsed.startMin) : '');
+  const [end, setEnd] = useState(parsed ? to24h(parsed.endMin) : '');
+  // Old free-text times ("7:00 -- 8:00", "9AM-5PM") can't be read: show them so the admin can re-pick.
+  const legacy = value && !parsed ? value : '';
+
+  const set = (s: string, e: string) => {
+    setStart(s);
+    setEnd(e);
+    onChange(formatEventTime(s, e));
+  };
+  const overnight = parsed ? parsed.endMin > 24 * 60 : false;
+
   return (
-    <div className="relative">
-      <TextInput
-        value={value}
-        onChange={onChange}
-        placeholder="e.g., 9:00 AM - 5:00 PM"
-        className="pr-12"
-        invalid={invalid}
-        {...rest}
-      />
-      <span className="pointer-events-none absolute top-1/2 right-4 grid size-[21px] -translate-y-1/2 place-items-center rounded-[5px] bg-brand">
-        <Clock className="size-3.5 text-white" strokeWidth={2.5} />
-      </span>
+    <div>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block">
+          <span className="sr-only">Start time</span>
+          <input
+            type="time"
+            value={start}
+            onChange={(e) => set(e.target.value, end)}
+            aria-label="Start time"
+            className={cn(control, controlHeight, invalid && !start && 'border-danger')}
+          />
+        </label>
+        <label className="block">
+          <span className="sr-only">End time</span>
+          <input
+            type="time"
+            value={end}
+            onChange={(e) => set(start, e.target.value)}
+            aria-label="End time"
+            className={cn(control, controlHeight, invalid && !end && 'border-danger')}
+          />
+        </label>
+      </div>
+      <p className="mt-1.5 flex items-center gap-1.5 text-[12.5px] text-muted">
+        <Clock className="size-3.5" />
+        {start && end ? `${formatEventTime(start, end)}${overnight ? ' (ends next day)' : ''}` : 'Pick the start and end time.'}
+      </p>
+      {legacy ? <p className="mt-1 text-[12.5px] text-danger">Saved as “{legacy}”, which the app can’t read. Please pick the times again.</p> : null}
     </div>
   );
 }
@@ -355,7 +393,7 @@ export function JobForm(props: JobFormProps) {
                 <DateInput value={form.eventDate} onChange={(e) => patch({ eventDate: e.target.value })} invalid={!!errors.eventDate} />
               </Field>
               <Field label="Event Time" required error={errors.eventTime}>
-                <EventTimeInput value={form.eventTime} onChange={(e) => patch({ eventTime: e.target.value })} invalid={!!errors.eventTime} />
+                <EventTimeInput value={form.eventTime} onChange={(t) => patch({ eventTime: t })} invalid={!!errors.eventTime} />
               </Field>
               <div className="md:col-span-2">
                 <span className="text-[13.5px] font-medium text-muted">Total Slots</span>
