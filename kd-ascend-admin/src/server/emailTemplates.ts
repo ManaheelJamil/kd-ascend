@@ -19,7 +19,9 @@ export type TemplateName =
   | 'accountBlacklisted'
   | 'accountRestored'
   | 'bookingConfirmed'
-  | 'bookingNotConfirmed';
+  | 'bookingNotConfirmed'
+  | 'shiftReminderDay'
+  | 'shiftReminderHour';
 
 export type TemplateVars = {
   appName?: string;
@@ -38,6 +40,8 @@ export type TemplateVars = {
   eventTime?: string | null;
   location?: string | null;
   bookingCode?: string | null;
+  /** Shift reminder: "today" or "tomorrow". */
+  dayWord?: string | null;
 };
 
 export type RenderedEmail = { subject: string; html: string; text: string };
@@ -53,6 +57,8 @@ export const TEMPLATE_LIST: { name: TemplateName; label: string; when: string }[
   { name: 'accountRestored', label: 'Account restored', when: 'An admin removes a user from the blacklist' },
   { name: 'bookingConfirmed', label: 'Booking confirmed', when: 'An admin approves a job application' },
   { name: 'bookingNotConfirmed', label: 'Booking not confirmed', when: 'An admin rejects a job application' },
+  { name: 'shiftReminderDay', label: 'Shift reminder (1 day)', when: '24 hours before a confirmed shift' },
+  { name: 'shiftReminderHour', label: 'Shift reminder (1 hour)', when: '1 hour before a confirmed shift' },
 ];
 
 /** Templates whose header (logo + title) is one ready-made image in /public/email. Others get the logo image and an HTML title. */
@@ -320,6 +326,34 @@ export function renderEmail(name: TemplateName, vars: TemplateVars = {}): Render
           after: ['Keep an eye on the app — new jobs are posted regularly and you’re welcome to apply again.'],
         };
       }
+      break;
+    }
+    case 'shiftReminderDay':
+    case 'shiftReminderHour': {
+      const job = vars.jobTitle?.trim() || 'your job';
+      const at = vars.eventTime?.split(' to ')[0] || 'the scheduled time';
+      const details: [string, string][] = [];
+      if (vars.jobTitle) details.push(['Job', vars.jobTitle]);
+      if (vars.corporateName) details.push(['Company', vars.corporateName]);
+      if (vars.eventDate) details.push(['Date', vars.eventDate]);
+      if (vars.eventTime) details.push(['Time', vars.eventTime]);
+      if (vars.location) details.push(['Location', vars.location]);
+      if (vars.bookingCode) details.push(['Booking ID', vars.bookingCode]);
+      const day = name === 'shiftReminderDay';
+      subject = day ? `Reminder: your shift is ${vars.dayWord || 'tomorrow'} — ${job}` : `Your shift starts in 1 hour — ${job}`;
+      b = {
+        title: day ? 'Shift Reminder' : 'Shift Starts in 1 Hour',
+        paragraphs: [
+          hello,
+          day
+            ? `This is a reminder that your shift for <b>${esc(job)}</b> is ${esc(vars.dayWord || 'tomorrow')}, starting at <b>${esc(at)}</b>.`
+            : `Your shift for <b>${esc(job)}</b> starts in about 1 hour, at <b>${esc(at)}</b>. Please make your way there now.`,
+        ],
+        details,
+        after: day
+          ? [`Can’t make it? Cancel in the app as soon as possible — cancelling less than 24 hours before the shift may lead to a penalty.`]
+          : ['Please arrive on time. You can find all the details under My Bookings in the app.'],
+      };
       break;
     }
     case 'accountRestored':

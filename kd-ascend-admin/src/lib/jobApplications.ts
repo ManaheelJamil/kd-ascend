@@ -8,6 +8,7 @@ import {
   collection,
   collectionGroup,
   deleteDoc,
+  deleteField,
   doc,
   onSnapshot,
   serverTimestamp,
@@ -250,6 +251,10 @@ export async function setApplicationStatus(
     status,
     statusUpdatedAt: serverTimestamp(),
     statusUpdatedBy: adminId(),
+    // A (re-)approved booking gets fresh shift reminders (see src/server/reminders.ts).
+    ...(status === 'approved' && before?.status !== 'approved'
+      ? { reminderDayFor: deleteField(), reminderHourFor: deleteField() }
+      : {}),
   });
   // Tell the member by email when their booking is confirmed or not (only on a real change).
   const memberUid = before?.userUid;

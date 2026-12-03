@@ -16,7 +16,22 @@
     "ios": {
       "bundleIdentifier": "com.hireloop.app",
       "googleServicesFile": "./GoogleService-Info.plist",
-      "supportsTablet": false
+      "supportsTablet": false,
+      "infoPlist": {
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLSchemes": [
+              "app-1-56416844420-ios-2fe7da3ca61aca2f4f20d1"
+            ]
+          },
+          {
+            "CFBundleURLSchemes": [
+              "app-1-56416844420-ios-2fe7da3ca61aca2f4f20d1"
+            ]
+          }
+        ],
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.hireloop.app",
@@ -30,6 +45,12 @@
       "expo-font",
       "expo-document-picker",
       [
+        "expo-notifications",
+        {
+          "color": "#FF8241"
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/figma/logo.png",
@@ -42,10 +63,30 @@
         {
           "ios": {
             "useFrameworks": "static",
-            "forceStaticLinking": ["RNFBApp", "RNFBAuth", "RNFBFirestore", "RNFBFunctions", "RNFBStorage"]
+            "forceStaticLinking": [
+              "RNFBApp",
+              "RNFBAuth",
+              "RNFBFirestore",
+              "RNFBFunctions",
+              "RNFBStorage"
+            ]
+          },
+          "android": {
+            "buildArchs": [
+              "arm64-v8a"
+            ],
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "useLegacyPackaging": true,
+            "enableBundleCompression": true
           }
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "ab983723-18be-49b8-8bd9-9fc950c165d8"
+      }
+    }
   }
 }
