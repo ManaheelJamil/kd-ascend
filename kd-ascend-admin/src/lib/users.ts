@@ -16,31 +16,16 @@ import { auth, db, getSecondaryAuth, storage } from './firebase';
 import { firestoreFileUrl, isFirestoreFile, saveFileToFirestore } from './fileStore';
 import { resubmitLabels } from './resubmit';
 import { ID_DOCS, SIDE_LABEL } from './types';
+import { emailUser, type EmailEvent } from './emailNotify';
 import type { AccountStatus, IdDocKind, IdDocSide, IdentityDocuments, Payout, PersonalInfo, StoredFile, UserDoc } from './types';
 
 const usersCol = collection(db, 'users');
 const userRef = (uid: string) => doc(db, 'users', uid);
 const adminId = () => auth.currentUser?.email ?? auth.currentUser?.uid ?? 'admin';
 
-type NotifyEvent = 'approved' | 'rejected' | 'blacklisted' | 'restored';
-
-/**
- * Emails the user about an admin decision (templates live in src/server/emailTemplates.ts).
- * Runs in the background: the status change is already saved, so a mail problem never blocks the admin.
- */
-function notify(uid: string, event: NotifyEvent, reason?: string) {
-  const user = auth.currentUser;
-  if (!user) return;
-  user
-    .getIdToken()
-    .then((token) =>
-      fetch('/api/admin/notify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ uid, event, reason }),
-      }),
-    )
-    .catch((e) => console.warn('Notification email not sent', e));
+/** Emails the user about an admin decision; the result shows as a toast. */
+function notify(uid: string, event: Exclude<EmailEvent, 'bookingConfirmed' | 'bookingNotConfirmed'>, reason?: string) {
+  void emailUser(uid, event, reason ? { reason } : {});
 }
 
 /** Live list of every user document. */

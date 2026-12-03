@@ -15,6 +15,7 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
+import { emailUser } from './emailNotify';
 import { eventSlotOverlaps } from './jobSchedule';
 import { getAllJobs, getJob, jobsReady, type Job } from './jobs';
 import { liveStore, withoutUndefined } from './live';
@@ -244,11 +245,17 @@ export async function setApplicationStatus(
   applicationId: string,
   status: ApplicationStatus,
 ): Promise<void> {
+  const before = getJobApplications(jobId).find((a) => a.id === applicationId);
   await updateDoc(appRef(jobId, applicationId), {
     status,
     statusUpdatedAt: serverTimestamp(),
     statusUpdatedBy: adminId(),
   });
+  // Tell the member by email when their booking is confirmed or not (only on a real change).
+  const memberUid = before?.userUid;
+  if (memberUid && before?.status !== status && (status === 'approved' || status === 'rejected')) {
+    void emailUser(memberUid, status === 'approved' ? 'bookingConfirmed' : 'bookingNotConfirmed', { jobId, applicationId });
+  }
 }
 
 export async function removeJobApplication(jobId: string, applicationId: string): Promise<void> {
