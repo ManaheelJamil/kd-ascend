@@ -1,0 +1,89 @@
+/**
+ * Push notifications to the KD Ascend app through Expo's push service.
+ * The app saves each phone's Expo push token on users/{uid}.pushTokens (mobile-app/src/services/pushService.ts).
+ * Tokens Expo reports as gone (app uninstalled / signed out) are removed.
+ * Optional: EXPO_ACCESS_TOKEN on Vercel, only if "Enhanced push security" is turned on in the Expo project.
+ */
+import { FieldValue, type DocumentData } from 'firebase-admin/firestore';
+import { adminDb } from './admin';
+
+export type PushMessage = {
+  title: string;
+  body: string;
+  data?: Record<string, string>;
+};
+
+type ExpoTicket = { status: 'ok' | 'error'; id?: string; message?: string; details?: { error?: string } };
+
+const EXPO_URL = 'https://exp.host/--/api/v2/push/send';
+const isExpoToken = (t: unknown): t is string => typeof t === 'string' && /^Expo(nent)?PushToken\[.+\]$/.test(t);
+
+/** Sends one message to many tokens. Returns how many Expo accepted; removes dead tokens. */
+async function sendToTokens(owners: Map<string, string>, msg: PushMessage): Promise<number> {
+  const tokens = [...owners.keys()];
+  let ok = 0;
+  for (let i = 0; i < tokens.length; i += 100) {
+    const batch = tokens.slice(i, i + 100);
+    const res = await fetch(EXPO_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...(process.env.EXPO_ACCESS_TOKEN ? { Authorization: `Bearer ${process.env.EXPO_ACCESS_TOKEN}` } : {}),
+      },
+      body: JSON.stringify(
+        batch.map((to) => ({
+          to,
+          title: msg.title,
+          body: msg.body,
+          data: msg.data ?? {},
+          sound: 'default',
+          priority: 'high',
+          channelId: 'default',
+        })),
+      ),
+    });
+    const json = (await res.json().catch(() => ({}))) as { data?: ExpoTicket[]; errors?: { message: string }[] };
+    if (!res.ok || !Array.isArray(json.data)) {
+      throw new Error(json.errors?.[0]?.message || `Expo push service answered ${res.status}`);
+    }
+    const dead: { uid: string; token: string }[] = [];
+    json.data.forEach((t, k) => {
+      if (t.status === 'ok') ok += 1;
+      else if (t.details?.error === 'DeviceNotRegistered') dead.push({ uid: owners.get(batch[k])!, token: batch[k] });
+      else console.warn('[push] ticket error', t.message);
+    });
+    await Promise.all(
+      dead.map((d) =>
+        adminDb()
+          .doc(`users/${d.uid}`)
+          .update({ pushTokens: FieldValue.arrayRemove(d.token) })
+          .catch(() => undefined),
+      ),
+    );
+  }
+  return ok;
+}
+
+function tokensOf(uid: string, data: DocumentData | undefined, into: Map<string, string>) {
+  const list = Array.isArray(data?.pushTokens) ? data!.pushTokens : [];
+  for (const t of list) if (isExpoToken(t)) into.set(t, uid);
+}
+
+/** Push to one member (all their phones). Returns the number of phones reached. */
+export async function pushToUser(uid: string, msg: PushMessage): Promise<number> {
+  const snap = await adminDb().doc(`users/${uid}`).get();
+  const owners = new Map<string, string>();
+  tokensOf(uid, snap.data(), owners);
+  if (!owners.size) return 0;
+  return sendToTokens(owners, msg);
+}
+
+/** Push to every approved member. Returns the number of phones reached. */
+export async function pushToApprovedMembers(msg: PushMessage): Promise<number> {
+  const snap = await adminDb().collection('users').where('status', '==', 'approved').get();
+  const owners = new Map<string, string>();
+  snap.docs.forEach((d) => tokensOf(d.id, d.data(), owners));
+  if (!owners.size) return 0;
+  return sendToTokens(owners, msg);
+}
