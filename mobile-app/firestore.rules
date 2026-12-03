@@ -43,7 +43,7 @@ service cloud.firestore {
         return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'phone', 'phoneVerified', 'onboardingStep', 'status', 'profile',
           'identityDocument', 'identityDocuments', 'payout', 'testVerification', 'updatedAt', 'submittedAt',
-          'resubmittedFrom', 'resubmittedAt'
+          'resubmittedFrom', 'resubmittedAt', 'pushTokens'
         ]);
       }
 

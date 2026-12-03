@@ -4,35 +4,12 @@
  * Kept in step with My Bookings: a cancelled or rejected booking, a changed time, or "Job Reminders"
  * turned off in Notification Settings removes / moves the reminders.
  */
-import { Platform } from 'react-native';
 import { bookingState, eventStartMs, parseEventTimeRange, type Booking } from './jobsService';
 import { REMINDER_DAY_MS, REMINDER_HOUR_MS } from './notificationsService';
-
-type NotificationsModule = typeof import('expo-notifications');
-
-// Loaded lazily so an older build without the native module still runs (just without phone reminders).
-let N: NotificationsModule | null | undefined;
-function mod(): NotificationsModule | null {
-  if (N !== undefined) return N;
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    N = require('expo-notifications') as NotificationsModule;
-    N.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowBanner: true,
-        shouldShowList: true,
-        shouldPlaySound: true,
-        shouldSetBadge: false,
-      }),
-    });
-  } catch {
-    N = null;
-  }
-  return N;
-}
+import { ANDROID_CHANNEL, ensureAndroidChannel, ensurePermission, notificationsModule as mod } from './notificationsModule';
 
 const PREFIX = 'kd-shift-';
-const CHANNEL = 'job-reminders';
+const CHANNEL = ANDROID_CHANNEL;
 
 type Wanted = { id: string; at: number; title: string; body: string; jobId: string };
 
@@ -80,17 +57,6 @@ export function wantedReminders(bookings: Booking[], now = Date.now()): Wanted[]
   return out;
 }
 
-let permissionAsked = false;
-
-async function canNotify(n: NotificationsModule): Promise<boolean> {
-  const current = await n.getPermissionsAsync();
-  if (current.granted) return true;
-  if (permissionAsked || !current.canAskAgain) return false;
-  permissionAsked = true;
-  const asked = await n.requestPermissionsAsync();
-  return asked.granted;
-}
-
 let running: Promise<void> = Promise.resolve();
 
 /** Brings the scheduled phone reminders in line with the bookings. Safe to call often. */
@@ -114,14 +80,8 @@ async function doSync(bookings: Booking[], enabled: boolean) {
     else wantedById.delete(r.identifier); // already scheduled correctly
   }
   if (!wantedById.size) return;
-  if (!(await canNotify(n))) return;
-
-  if (Platform.OS === 'android') {
-    await n.setNotificationChannelAsync(CHANNEL, {
-      name: 'Job reminders',
-      importance: n.AndroidImportance.HIGH,
-    });
-  }
+  if (!(await ensurePermission(n))) return;
+  await ensureAndroidChannel(n);
   for (const w of wantedById.values()) {
     await n.scheduleNotificationAsync({
       identifier: w.id,

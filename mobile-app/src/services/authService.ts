@@ -11,6 +11,7 @@ import { auth, callFunction } from '../firebase';
 import { createUserDoc } from './userService';
 import { errorCode, isFunctionMissing } from './errors';
 import { syncShiftReminders } from './shiftReminders';
+import { unregisterPushToken } from './pushService';
 
 const REMEMBER_KEY = 'auth.rememberMe';
 const REMEMBERED_EMAIL_KEY = 'auth.rememberedEmail';
@@ -71,9 +72,10 @@ export async function register(email: string, phoneE164: string, password: strin
   return cred.user;
 }
 
-/** Signs out and removes this member's shift reminders from the phone. */
+/** Signs out and removes this member's shift reminders and push token from the phone. */
 export const signOut = async () => {
   await syncShiftReminders([], false).catch(() => undefined);
+  await unregisterPushToken(auth.currentUser?.uid).catch(() => undefined);
   return fbSignOut(auth);
 };
 

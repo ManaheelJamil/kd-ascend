@@ -9,6 +9,8 @@ import type { OnboardingRoute, RootStackParamList } from './types';
 import { colors } from '../theme';
 import { config } from '../config';
 import { useResetLink } from './resetLink';
+import { registerPushToken, type PushData } from '../services/pushService';
+import { notificationsModule } from '../services/notificationsModule';
 
 const navRef = createNavigationContainerRef<RootStackParamList>();
 
@@ -147,6 +149,36 @@ export default function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   useEffect(() => {
     if (showSplash) setNavReady(false);
   }, [showSplash]);
+
+  // Push notifications: register this phone once signed in, and open the right screen when one is tapped.
+  const uid = user?.uid;
+  useEffect(() => {
+    if (uid && profileLoaded) void registerPushToken(uid);
+  }, [uid, profileLoaded]);
+
+  const [tapped, setTapped] = useState<PushData | null>(null);
+  useEffect(() => {
+    const n = notificationsModule();
+    if (!n) return;
+    // Opened from a notification while the app was closed.
+    void n.getLastNotificationResponseAsync().then((r) => {
+      if (r) setTapped((r.notification.request.content.data ?? {}) as PushData);
+    });
+    const sub = n.addNotificationResponseReceivedListener((r) => {
+      setTapped((r.notification.request.content.data ?? {}) as PushData);
+    });
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    if (!tapped || target.kind !== 'app' || !navReady || !navRef.isReady()) return;
+    const d = tapped;
+    setTapped(null);
+    if ((d.type === 'booking' || d.type === 'shiftReminder') && d.jobId) navRef.navigate('BookingDetail', { jobId: d.jobId });
+    else if (d.type === 'newJob' && d.jobId) navRef.navigate('JobDetail', { jobId: d.jobId });
+    else if (d.type === 'payment') navRef.navigate('Earnings');
+    else if (d.type === 'account') navRef.navigate('Home');
+    else navRef.navigate('Notifications');
+  }, [tapped, target.kind, navReady]);
 
   // The first screen registered in a group is the one shown when the group mounts.
   const onboardingOrder = useMemo(() => {

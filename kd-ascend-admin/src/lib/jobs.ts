@@ -21,6 +21,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { liveStore, todayIso, withoutUndefined } from './live';
+import { pushNewJob } from './emailNotify';
 
 export type JobStatus = 'draft' | 'open' | 'filled' | 'closed' | 'cancelled';
 
@@ -204,6 +205,7 @@ export async function createJob(input: JobInput, status: JobStatus): Promise<str
     }),
   );
   void syncCorporateJobCounts(input.corporateId);
+  if (status === 'open') void pushNewJob(res.id);
   return res.id;
 }
 
@@ -244,6 +246,7 @@ export async function updateJob(id: string, input: JobInput, status: JobStatus):
   const clean = cleanInput(input);
   await updateDoc(jobRef(id), withoutUndefined({ ...clean, status, updatedAt: serverTimestamp() }));
   const result = await afterStatusChange(prev, { ...prev, ...clean, status });
+  if (status === 'open' && prev.status !== 'open') void pushNewJob(id);
   void syncCorporateJobCounts(clean.corporateId);
   if (prev.corporateId && prev.corporateId !== clean.corporateId) void syncCorporateJobCounts(prev.corporateId);
   return result;
@@ -254,6 +257,7 @@ export async function updateJobStatus(id: string, status: JobStatus): Promise<Jo
   if (!prev) throw new Error('Job not found.');
   await updateDoc(jobRef(id), { status, updatedAt: serverTimestamp() });
   const result = await afterStatusChange(prev, { ...prev, status });
+  if (status === 'open' && prev.status !== 'open') void pushNewJob(id);
   void syncCorporateJobCounts(prev.corporateId);
   return result;
 }

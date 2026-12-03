@@ -21,6 +21,7 @@ import { assumedHoursFromEventTime, eventStartMs } from './jobSchedule';
 import { getUserPayoutMethodLabel } from './users';
 import { getAllJobs, type Job } from './jobs';
 import { liveStore, todayIso, withoutUndefined } from './live';
+import { pushPaymentCompleted } from './emailNotify';
 
 export const LATE_CANCEL_PENALTY_AMOUNT = 50;
 const LATE_CANCEL_MS = 24 * 60 * 60 * 1000;
@@ -363,12 +364,15 @@ export async function completePayment(id: string): Promise<void> {
     updatedAt: serverTimestamp(),
     updatedBy: adminId(),
   });
+  void pushPaymentCompleted(id);
 }
 
 export async function updatePaymentStatus(id: string, status: PaymentStatus): Promise<void> {
   const snap = await getDoc(paymentRef(id));
   if (!snap.exists()) throw new Error('Transaction not found.');
+  const before = (snap.data() as PaymentTransaction).status;
   await updateDoc(paymentRef(id), { status, lastUpdate: todayIso(), updatedAt: serverTimestamp(), updatedBy: adminId() });
+  if (status === 'completed' && before !== 'completed') void pushPaymentCompleted(id);
 }
 
 /** Verified (pending) or completed → checkout; draft / failed → edit. */
