@@ -60,12 +60,14 @@ function toMinutes(h: number, m: number, ap: string) {
   return hour * 60 + m;
 }
 
-/** Shift start in UTC ms ("6:00 PM – 12:00 AM" → 6 PM on eventDate). Null when the date is unreadable. */
+/** Shift start in UTC ms ("6:00 PM – 12:00 AM" → 6 PM on eventDate). Null when the date or time is unreadable. */
 export function shiftStartMs(eventDate: string, eventTime: string, tz = jobTimeZone()): number | null {
   const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec((eventDate || '').trim());
   if (!d) return null;
   const t = (eventTime || '').trim().match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
-  const minutes = t ? toMinutes(Number(t[1]), Number(t[2]), t[3]) : 0;
+  // No readable start time ("7:00 -- 8:00"): don't guess when the shift starts.
+  if (!t) return null;
+  const minutes = toMinutes(Number(t[1]), Number(t[2]), t[3]);
   return zonedToUtc(Number(d[1]), Number(d[2]), Number(d[3]), minutes, tz);
 }
 

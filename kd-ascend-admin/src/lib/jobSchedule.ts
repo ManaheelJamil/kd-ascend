@@ -13,9 +13,29 @@ export function parseEventTimeRange(eventTime: string): { startMin: number; endM
   );
   if (!m) return null;
   const startMin = toMinutes(Number(m[1]), Number(m[2]), m[3]);
-  const endMin = toMinutes(Number(m[4]), Number(m[5]), m[6]);
-  if (endMin <= startMin) return null;
+  let endMin = toMinutes(Number(m[4]), Number(m[5]), m[6]);
+  // Overnight shift ("6:00 PM - 12:00 AM", "10:00 PM - 6:00 AM"): it ends the next day.
+  if (endMin <= startMin) endMin += 24 * 60;
   return { startMin, endMin };
+}
+
+/** "18:30" (from <input type="time">) → "6:30 PM". */
+export function to12h(hhmm: string): string {
+  const m = /^(\d{1,2}):(\d{2})/.exec(hhmm || '');
+  if (!m) return '';
+  const h = Number(m[1]);
+  return `${h % 12 || 12}:${m[2]} ${h >= 12 ? 'PM' : 'AM'}`;
+}
+
+/** Minutes from midnight → "18:30" for <input type="time">. */
+export function to24h(min: number): string {
+  const m = ((min % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
+/** Start / end pickers → the stored "6:30 PM - 9:00 PM" text the app and reminders read. */
+export function formatEventTime(start24: string, end24: string): string {
+  return start24 && end24 ? `${to12h(start24)} - ${to12h(end24)}` : '';
 }
 
 /** Local wall-clock start of the shift (event date + range start from eventTime). */

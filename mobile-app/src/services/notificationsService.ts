@@ -12,6 +12,7 @@ import {
   shortDate,
   timeLabel,
   type Booking,
+  parseEventTimeRange,
   type PaymentTransaction,
 } from './jobsService';
 import { money } from './earningsService';
@@ -137,7 +138,7 @@ export function buildNotifications(
       });
     }
     // Shift reminders: 1 day before and 1 hour before a confirmed shift.
-    const start = eventStartMs(b.job);
+    const start = parseEventTimeRange(b.job.eventTime) ? eventStartMs(b.job) : null;
     if (state === 'confirmed' && start != null && start > now) {
       const dayAt = start - REMINDER_DAY_MS;
       const hourAt = start - REMINDER_HOUR_MS;

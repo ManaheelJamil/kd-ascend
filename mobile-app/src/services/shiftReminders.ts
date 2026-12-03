@@ -5,7 +5,7 @@
  * turned off in Notification Settings removes / moves the reminders.
  */
 import { Platform } from 'react-native';
-import { bookingState, eventStartMs, type Booking } from './jobsService';
+import { bookingState, eventStartMs, parseEventTimeRange, type Booking } from './jobsService';
 import { REMINDER_DAY_MS, REMINDER_HOUR_MS } from './notificationsService';
 
 type NotificationsModule = typeof import('expo-notifications');
@@ -46,6 +46,8 @@ export function wantedReminders(bookings: Booking[], now = Date.now()): Wanted[]
   const out: Wanted[] = [];
   for (const b of bookings) {
     if (bookingState(b, now) !== 'confirmed') continue;
+    // No readable start time ("7:00 -- 8:00"): don't guess a reminder time.
+    if (!parseEventTimeRange(b.job.eventTime)) continue;
     const start = eventStartMs(b.job);
     if (start == null || start <= now) continue;
     const where = `${b.job.corporateName}, ${b.job.title}`;

@@ -527,7 +527,9 @@ export async function applyToJob(job: Job, user: UserDoc, bookings: Booking[]): 
     throw new JobActionError('Your updated profile is being reviewed. You can apply again once the admin approves it.');
   if (user.status !== 'approved') throw new JobActionError('Your account needs to be approved before you can apply.');
   if (job.status !== 'open') throw new JobActionError('This job is no longer taking applications.');
-  if ((eventStartMs(job) ?? Number.MAX_SAFE_INTEGER) <= Date.now())
+  // Without a readable time ("7:00 -- 8:00") only the date is known: allow applying until the day is over.
+  const startsAt = parseEventTimeRange(job.eventTime) ? eventStartMs(job) : eventEndMs(job);
+  if ((startsAt ?? Number.MAX_SAFE_INTEGER) <= Date.now())
     throw new JobActionError('This job has already started.');
 
   const mine = bookings.find((b) => b.job.id === job.id);
