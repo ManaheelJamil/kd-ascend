@@ -44,7 +44,8 @@ export const SETTING_ROWS: { key: NotifCategory; title: string; text: string }[]
   { key: 'system', title: 'System Alerts', text: 'Important security and account updates' },
 ];
 
-const REMINDER_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const REMINDER_DAY_MS = 24 * 60 * 60 * 1000;
+export const REMINDER_HOUR_MS = 60 * 60 * 1000;
 
 const tsMs = (v: unknown): number | undefined =>
   v && typeof (v as { toMillis?: () => number }).toMillis === 'function'
@@ -135,20 +136,36 @@ export function buildNotifications(
         target: 'booking',
       });
     }
-    // Shift reminder: confirmed shift starting within the next 24 hours.
+    // Shift reminders: 1 day before and 1 hour before a confirmed shift.
     const start = eventStartMs(b.job);
-    if (state === 'confirmed' && start != null && start > now && start - now <= REMINDER_WINDOW_MS) {
-      const today = new Date(start).toDateString() === new Date(now).toDateString();
-      list.push({
-        id: `reminder_${b.app.id}_${b.job.id}`,
-        kind: 'reminder',
-        category: 'reminder',
-        title: 'Upcoming shift reminder',
-        body: `Your shift for ${b.job.corporateName}, ${b.job.title}, starts ${today ? 'today' : 'tomorrow'} at ${startTime(b)}. Don't be late!`,
-        at: Math.max(start - REMINDER_WINDOW_MS, changed),
-        jobId: b.job.id,
-        target: 'booking',
-      });
+    if (state === 'confirmed' && start != null && start > now) {
+      const dayAt = start - REMINDER_DAY_MS;
+      const hourAt = start - REMINDER_HOUR_MS;
+      if (now >= dayAt) {
+        const today = new Date(start).toDateString() === new Date(now).toDateString();
+        list.push({
+          id: `reminder_day_${b.app.id}_${b.job.id}`,
+          kind: 'reminder',
+          category: 'reminder',
+          title: 'Upcoming shift reminder',
+          body: `Your shift for ${b.job.corporateName}, ${b.job.title}, starts ${today ? 'today' : 'tomorrow'} at ${startTime(b)}. Don't be late!`,
+          at: Math.max(dayAt, changed),
+          jobId: b.job.id,
+          target: 'booking',
+        });
+      }
+      if (now >= hourAt) {
+        list.push({
+          id: `reminder_hour_${b.app.id}_${b.job.id}`,
+          kind: 'reminder',
+          category: 'reminder',
+          title: 'Your shift starts in 1 hour',
+          body: `${b.job.corporateName}, ${b.job.title} starts at ${startTime(b)}${b.job.location ? ` at ${b.job.location}` : ''}. Please be on time!`,
+          at: Math.max(hourAt, changed + 1),
+          jobId: b.job.id,
+          target: 'booking',
+        });
+      }
     }
   }
 

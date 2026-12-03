@@ -45,6 +45,12 @@
       "expo-font",
       "expo-document-picker",
       [
+        "expo-notifications",
+        {
+          "color": "#FF8241"
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/figma/logo.png",

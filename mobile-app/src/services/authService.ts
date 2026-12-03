@@ -10,6 +10,7 @@ import {
 import { auth, callFunction } from '../firebase';
 import { createUserDoc } from './userService';
 import { errorCode, isFunctionMissing } from './errors';
+import { syncShiftReminders } from './shiftReminders';
 
 const REMEMBER_KEY = 'auth.rememberMe';
 const REMEMBERED_EMAIL_KEY = 'auth.rememberedEmail';
@@ -70,7 +71,11 @@ export async function register(email: string, phoneE164: string, password: strin
   return cred.user;
 }
 
-export const signOut = () => fbSignOut(auth);
+/** Signs out and removes this member's shift reminders from the phone. */
+export const signOut = async () => {
+  await syncShiftReminders([], false).catch(() => undefined);
+  return fbSignOut(auth);
+};
 
 /** True when `password` is the account's current password (used to enforce "must be different"). */
 export async function isCurrentPassword(password: string): Promise<boolean> {

@@ -106,8 +106,9 @@ export function parseEventTimeRange(eventTime: string): { startMin: number; endM
   const m = (eventTime || '').trim().match(/(\d{1,2}):(\d{2})\s*(AM|PM)\s*[–-]\s*(\d{1,2}):(\d{2})\s*(AM|PM)/i);
   if (!m) return null;
   const startMin = toMinutes(Number(m[1]), Number(m[2]), m[3]);
-  const endMin = toMinutes(Number(m[4]), Number(m[5]), m[6]);
-  if (endMin <= startMin) return null;
+  let endMin = toMinutes(Number(m[4]), Number(m[5]), m[6]);
+  // Overnight shift, e.g. "6:00 PM – 12:00 AM" or "10:00 PM – 6:00 AM": it ends the next day.
+  if (endMin <= startMin) endMin += 24 * 60;
   return { startMin, endMin };
 }
 
