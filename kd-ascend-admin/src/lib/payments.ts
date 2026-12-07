@@ -267,7 +267,9 @@ export function findPaymentForApplication(
 }
 
 export function isLateJobCancellation(job: Job, cancelledAtIso: string): boolean {
-  const start = eventStartMs(job.eventDate, job.eventTime);
+  // Unreadable time ("09:05"): count from the start of the day, the same as the app and server.
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(job.eventDate || '');
+  const start = eventStartMs(job.eventDate, job.eventTime) ?? (day ? new Date(+day[1], +day[2] - 1, +day[3]).getTime() : null);
   if (start == null) return false;
   const cancelled = new Date(cancelledAtIso).getTime();
   if (!Number.isFinite(cancelled) || cancelled >= start) return false;

@@ -504,7 +504,7 @@ export function CancellationPolicy({ late = false }: { late?: boolean }) {
         <Text style={styles.policyText}>
           {late
             ? `As this job will start in less than 24 hours, cancelling this job now will incur a $${LATE_CANCEL_PENALTY} penalty.`
-            : `Cancelling less than 24hours before the job starts will result in a $${LATE_CANCEL_PENALTY} penalty`}
+            : `Free cancellation until 24 hours before the job starts. After that a $${LATE_CANCEL_PENALTY} penalty applies, and cancelling closes 1 hour 30 minutes before the start.`}
         </Text>
       </View>
     </View>

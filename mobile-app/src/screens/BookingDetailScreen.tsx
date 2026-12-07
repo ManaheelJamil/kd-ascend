@@ -22,7 +22,9 @@ import { useAuth } from '../context/AuthContext';
 import {
   bookingCode,
   bookingState,
+  canCancelNow,
   expectedEarnings,
+  isLateCancel,
   formatMoney,
   rateLabel,
   shortDate,
@@ -84,7 +86,8 @@ export default function BookingDetailScreen({ navigation, route }: ScreenProps<'
   const rate = rateLabel(job.salary);
   const rateText = `${rate.amount}${rate.unit ? '/hour' : ''}`;
   const earn = expectedEarnings(job);
-  const canCancel = state === 'pending' || state === 'confirmed';
+  const active = state === 'pending' || state === 'confirmed';
+  const canCancel = active && canCancelNow(job);
   const completed = state === 'completed';
   const method =
     profile?.payout?.method === 'bank'
@@ -163,6 +166,10 @@ export default function BookingDetailScreen({ navigation, route }: ScreenProps<'
           <Text style={styles.info}>Your booking was unsuccessful. Please make another booking!</Text>
         ) : state === 'job_cancelled' ? (
           <Text style={[styles.info, { color: colors.error }]}>The organiser cancelled this job.</Text>
+        ) : active && !canCancel ? (
+          <Text style={styles.info}>
+            Cancellation is closed because the shift starts in less than 1 hour 30 minutes. If you can’t make it, please contact the admin.
+          </Text>
         ) : state === 'cancelled' ? (
           <Text style={[styles.info, { color: colors.error }]}>
             You cancelled this booking.
@@ -175,7 +182,7 @@ export default function BookingDetailScreen({ navigation, route }: ScreenProps<'
         </View>
         <View style={[styles.section, { gap: 24 }]}>
           <Requirements items={job.requirements} />
-          {canCancel ? <CancellationPolicy /> : null}
+          {canCancel ? <CancellationPolicy late={isLateCancel(job)} /> : null}
         </View>
         <View style={styles.section}>
           <EventLocation address={job.location} />
