@@ -11,6 +11,7 @@ import { config } from '../config';
 import { useResetLink } from './resetLink';
 import { registerPushToken, type PushData } from '../services/pushService';
 import { notificationsModule } from '../services/notificationsModule';
+import { useShiftReminderSync } from '../hooks/useShiftReminderSync';
 
 const navRef = createNavigationContainerRef<RootStackParamList>();
 
@@ -155,6 +156,9 @@ export default function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   useEffect(() => {
     if (uid && profileLoaded) void registerPushToken(uid);
   }, [uid, profileLoaded]);
+
+  // Shift reminders on the phone, whichever screen is open (only for members in the main app).
+  useShiftReminderSync(target.kind === 'app' ? uid : undefined);
 
   const [tapped, setTapped] = useState<PushData | null>(null);
   useEffect(() => {

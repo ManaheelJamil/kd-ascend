@@ -40,6 +40,13 @@ export function ymdIn(utcMs: number, tz: string): string {
   return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
 }
 
+/** Start of the job's date (midnight) in the zone: used when the time can't be read, the same as the app does. */
+export function dayStartMs(eventDate: string, tz = jobTimeZone()): number | null {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec((eventDate || '').trim());
+  if (!d) return null;
+  return zonedToUtc(Number(d[1]), Number(d[2]), Number(d[3]), 0, tz);
+}
+
 function offsetMs(utcMs: number, tz: string): number {
   const p = parts(utcMs, tz);
   return Date.UTC(p.y, p.m - 1, p.d, p.h, p.min, p.s) - Math.floor(utcMs / 1000) * 1000;

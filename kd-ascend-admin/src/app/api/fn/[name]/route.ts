@@ -2,8 +2,9 @@ import { NextResponse } from 'next/server';
 import { adminAuth, configStatus, ConfigError } from '@/server/admin';
 import { FnError, handlers as otpHandlers } from '@/server/otp';
 import { supportHandlers } from '@/server/support';
+import { bookingHandlers } from '@/server/bookings';
 
-const handlers = { ...otpHandlers, ...supportHandlers };
+const handlers = { ...otpHandlers, ...supportHandlers, ...bookingHandlers };
 
 /**
  * HTTPS endpoint for the mobile app: POST /api/fn/<functionName>

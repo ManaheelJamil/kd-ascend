@@ -10,6 +10,7 @@ import { useCancelFlow, useMyBookings } from '../hooks/useJobs';
 import { useAuth } from '../context/AuthContext';
 import {
   bookingState,
+  canCancelNow,
   eventStartMs,
   expectedEarnings,
   formatMoney,
@@ -100,7 +101,7 @@ export default function BookingsScreen({ navigation, route }: ScreenProps<'Booki
         }
         renderItem={({ item }) => {
           const state = bookingState(item);
-          const canCancel = state === 'pending' || state === 'confirmed';
+          const canCancel = (state === 'pending' || state === 'confirmed') && canCancelNow(item.job);
           return (
             <BookingCard
               job={item.job}

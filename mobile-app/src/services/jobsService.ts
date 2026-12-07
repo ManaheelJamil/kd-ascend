@@ -20,7 +20,7 @@ import {
   updateDoc,
   where,
 } from '@react-native-firebase/firestore';
-import { db } from '../firebase';
+import { db, callFunction } from '../firebase';
 import type { UserDoc } from './userService';
 
 export type JobStatus = 'draft' | 'open' | 'filled' | 'closed' | 'cancelled';
@@ -93,6 +93,8 @@ export type PaymentTransaction = {
 
 export const LATE_CANCEL_PENALTY = 50;
 const LATE_CANCEL_MS = 24 * 60 * 60 * 1000;
+/** Bookings can't be cancelled in the app during the last 1 hour 30 minutes before the shift. */
+export const CANCEL_CUTOFF_MS = 90 * 60 * 1000;
 
 /* ------------------------------------------------------------------ time helpers */
 
@@ -147,6 +149,12 @@ function overlaps(a: Job, b: Job): boolean {
   const y = parseEventTimeRange(b.eventTime);
   if (!x || !y) return true;
   return x.startMin < y.endMin && y.startMin < x.endMin;
+}
+
+/** False during the last 1 h 30 min before the shift (and once it has started): the Cancel button is hidden. */
+export function canCancelNow(job: Job, now = Date.now()): boolean {
+  const start = eventStartMs(job);
+  return start == null || start - now > CANCEL_CUTOFF_MS;
 }
 
 /** True when cancelling now would be within 24 hours of the shift start ($50 penalty). */
@@ -577,16 +585,24 @@ export async function applyToJob(job: Job, user: UserDoc, bookings: Booking[]): 
   });
 }
 
-/** Cancel my application. Within 24h of the shift the admin dashboard adds a $50 penalty. */
+/** Cancel my application. Within 24h of the shift a $50 penalty is added (server: applyCancelPenalty). */
 export async function cancelBooking(b: Booking): Promise<void> {
   if (b.app.status !== 'pending' && b.app.status !== 'approved')
     throw new JobActionError('This booking can’t be cancelled.');
   if ((eventStartMs(b.job) ?? Number.MAX_SAFE_INTEGER) <= Date.now())
     throw new JobActionError('This shift has already started, so it can’t be cancelled here.');
+  if (!canCancelNow(b.job))
+    throw new JobActionError('Cancellation closes 1 hour 30 minutes before the shift starts. Please contact the admin.');
   await updateDoc(doc(db, 'jobs', b.job.id, 'applications', b.app.id), {
     status: 'cancelled',
     cancelledAt: new Date().toISOString(),
     cancelledAtServer: serverTimestamp(),
     statusUpdatedAt: serverTimestamp(),
   });
+  // The server applies the $50 penalty when this was within 24 hours of the shift (and sends a push).
+  try {
+    await callFunction('applyCancelPenalty', { jobId: b.job.id, applicationId: b.app.id });
+  } catch (e) {
+    console.warn('[cancel] penalty check failed', e); // the dashboard's Payment page re-checks later
+  }
 }
