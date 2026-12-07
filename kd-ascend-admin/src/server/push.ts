@@ -79,6 +79,18 @@ export async function pushToUser(uid: string, msg: PushMessage): Promise<number>
   return sendToTokens(owners, msg);
 }
 
+/** Push to several members (all their phones). Returns the number of phones reached. */
+export async function pushToUsers(uids: string[], msg: PushMessage): Promise<number> {
+  const unique = [...new Set(uids.filter(Boolean))];
+  if (!unique.length) return 0;
+  const db = adminDb();
+  const snaps = await db.getAll(...unique.map((u) => db.doc(`users/${u}`)));
+  const owners = new Map<string, string>();
+  snaps.forEach((d) => tokensOf(d.id, d.data(), owners));
+  if (!owners.size) return 0;
+  return sendToTokens(owners, msg);
+}
+
 /** Push to every approved member. Returns the number of phones reached. */
 export async function pushToApprovedMembers(msg: PushMessage): Promise<number> {
   const snap = await adminDb().collection('users').where('status', '==', 'approved').get();

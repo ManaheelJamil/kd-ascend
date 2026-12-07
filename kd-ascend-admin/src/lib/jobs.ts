@@ -21,7 +21,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { liveStore, todayIso, withoutUndefined } from './live';
-import { pushNewJob } from './emailNotify';
+import { pushEvent, pushNewJob } from './emailNotify';
 
 export type JobStatus = 'draft' | 'open' | 'filled' | 'closed' | 'cancelled';
 
@@ -247,6 +247,12 @@ export async function updateJob(id: string, input: JobInput, status: JobStatus):
   await updateDoc(jobRef(id), withoutUndefined({ ...clean, status, updatedAt: serverTimestamp() }));
   const result = await afterStatusChange(prev, { ...prev, ...clean, status });
   if (status === 'open' && prev.status !== 'open') void pushNewJob(id);
+  if (status === 'cancelled' && prev.status !== 'cancelled') void pushEvent({ event: 'jobCancelled', jobId: id }, 'Job cancelled');
+  else if (
+    status !== 'cancelled' &&
+    (prev.eventDate !== clean.eventDate || prev.eventTime !== clean.eventTime || prev.location !== clean.location)
+  )
+    void pushEvent({ event: 'jobChanged', jobId: id }, 'Job change');
   void syncCorporateJobCounts(clean.corporateId);
   if (prev.corporateId && prev.corporateId !== clean.corporateId) void syncCorporateJobCounts(prev.corporateId);
   return result;
@@ -258,6 +264,7 @@ export async function updateJobStatus(id: string, status: JobStatus): Promise<Jo
   await updateDoc(jobRef(id), { status, updatedAt: serverTimestamp() });
   const result = await afterStatusChange(prev, { ...prev, status });
   if (status === 'open' && prev.status !== 'open') void pushNewJob(id);
+  if (status === 'cancelled' && prev.status !== 'cancelled') void pushEvent({ event: 'jobCancelled', jobId: id }, 'Job cancelled');
   void syncCorporateJobCounts(prev.corporateId);
   return result;
 }

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { adminAuth, adminDb, ConfigError } from '@/server/admin';
 import { sendUserEmail } from '@/server/otp';
-import { pushToApprovedMembers, pushToUser, type PushMessage } from '@/server/push';
+import { pushToApprovedMembers, pushToUser, pushToUsers, type PushMessage } from '@/server/push';
 import { FieldValue } from 'firebase-admin/firestore';
 import type { TemplateName } from '@/server/emailTemplates';
 
@@ -12,7 +12,10 @@ import type { TemplateName } from '@/server/emailTemplates';
  *   event:   approved | rejected | blacklisted | restored   (account decisions: email + push)
  *            bookingConfirmed | bookingNotConfirmed        (job application approved / rejected; needs jobId; email + push)
  *            newJob (needs jobId)          → push to every approved member, once per job
- *            paymentCompleted (paymentId)  → push to the member who was paid
+ *            paymentUpdate (paymentId)     → push to the member: payout processing / paid / failed, penalty deducted
+ *            jobCancelled | jobChanged (jobId) → push to everyone with a pending or confirmed booking on it
+ *            bookingAdded (jobId, applicationId) → push to the member an admin added to a job
+ *            documentStatus (uid, status, label) → push: document verified / rejected
  * Answers { sent: true, to } or { sent: false, error } so the dashboard can show what happened.
  * Only accounts listed in /admins can call it.
  */
@@ -107,20 +110,103 @@ async function pushNewJob(jobId: string) {
   }
 }
 
-/** Payout marked paid: tell the member. */
+const money = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? `$${n.toFixed(2)}` : 'Your payment');
+
+/** A payout or penalty changed status: tell the member once per status (paymentTransactions/{id}.pushedStatus). */
 async function pushPayment(paymentId: string) {
   if (!paymentId) return { pushed: 0, error: 'Missing payment.' };
-  const snap = await adminDb().doc(`paymentTransactions/${paymentId}`).get();
+  const ref = adminDb().doc(`paymentTransactions/${paymentId}`);
+  const snap = await ref.get();
   const p = snap.data();
-  if (!p || p.type !== 'payout' || p.status !== 'completed' || !str(p.userUid)) return { pushed: 0, skipped: true };
-  const amount = typeof p.amount === 'number' ? `$${p.amount.toFixed(2)}` : 'Your payment';
+  const uid = str(p?.userUid);
+  if (!p || !uid || p.status === 'draft' || p.pushedStatus === p.status) return { pushed: 0, skipped: true };
+  const forJob = p.jobIdLabel ? ` for ${p.jobIdLabel}` : '';
+  let msg: PushMessage | null = null;
+  if (p.type === 'payout') {
+    if (p.status === 'pending') msg = { title: 'Payment processing ⏳', body: `${money(p.amount)}${forJob} is being processed.` };
+    else if (p.status === 'completed') msg = { title: 'Payment received 💰', body: `${money(p.amount)}${forJob} has been paid to you.` };
+    else if (p.status === 'failed')
+      msg = { title: 'Payment failed', body: `We couldn’t pay ${money(p.amount)}${forJob}. Please check your payment details in the app.` };
+  } else if (p.type === 'penalty' && (p.status === 'pending' || p.status === 'completed')) {
+    msg = { title: 'Penalty deducted', body: `${money(p.amount)} late-cancellation penalty${forJob}.` };
+  }
+  if (!msg) return { pushed: 0, skipped: true };
   try {
-    const pushed = await pushToUser(str(p.userUid), {
-      title: 'Payment received 💰',
-      body: `${amount}${p.jobIdLabel ? ` for ${p.jobIdLabel}` : ''} has been paid to you.`,
-      data: { type: 'payment' },
+    const pushed = await pushToUser(uid, { ...msg, data: { type: 'payment' } });
+    await ref.update({ pushedStatus: p.status }).catch(() => undefined);
+    return { pushed };
+  } catch (e) {
+    return { pushed: 0, error: (e as Error).message };
+  }
+}
+
+async function jobInfo(jobId: string) {
+  const snap = await adminDb().doc(`jobs/${jobId}`).get();
+  if (!snap.exists) throw new Error('Job not found.');
+  const j = snap.data() ?? {};
+  return {
+    title: str(j.title) || 'Your job',
+    date: shortDate(str(j.eventDate)),
+    time: str(j.eventTime).split(/\s*[–-]\s*/)[0],
+    location: str(j.location),
+  };
+}
+
+/** Members holding a pending or confirmed booking on the job. */
+async function bookedMembers(jobId: string): Promise<string[]> {
+  const apps = await adminDb().collection(`jobs/${jobId}/applications`).where('status', 'in', ['pending', 'approved']).get();
+  return apps.docs.map((d) => str(d.get('userUid'))).filter(Boolean);
+}
+
+/** Job cancelled or its date / time / place changed: tell everyone booked on it. */
+async function pushJobMembers(jobId: string, kind: 'cancelled' | 'changed') {
+  if (!jobId) return { pushed: 0, error: 'Missing job.' };
+  try {
+    const [j, uids] = await Promise.all([jobInfo(jobId), bookedMembers(jobId)]);
+    const when = [j.date, j.time].filter(Boolean).join(', ');
+    const msg: PushMessage =
+      kind === 'cancelled'
+        ? { title: 'Job cancelled ❌', body: `${j.title}${when ? ` on ${when}` : ''} has been cancelled.`, data: { type: 'booking', jobId } }
+        : {
+            title: 'Job details updated',
+            body: `${j.title} is now ${when ? `on ${when}` : 'updated'}${j.location ? ` at ${j.location}` : ''}. Please check the details.`,
+            data: { type: 'booking', jobId },
+          };
+    return { pushed: await pushToUsers(uids, msg) };
+  } catch (e) {
+    return { pushed: 0, error: (e as Error).message };
+  }
+}
+
+/** Admin added the member to a job from the dashboard. */
+async function pushBookingAdded(jobId: string, applicationId: string) {
+  if (!jobId || !applicationId) return { pushed: 0, error: 'Missing booking.' };
+  try {
+    const app = await adminDb().doc(`jobs/${jobId}/applications/${applicationId}`).get();
+    const uid = str(app.get('userUid'));
+    if (!uid) return { pushed: 0, skipped: true };
+    const j = await jobInfo(jobId);
+    const pushed = await pushToUser(uid, {
+      title: 'You’ve been added to a job 📋',
+      body: `${j.title}${j.date ? ` · ${j.date}` : ''}. We’ll let you know once it’s confirmed.`,
+      data: { type: 'booking', jobId },
     });
     return { pushed };
+  } catch (e) {
+    return { pushed: 0, error: (e as Error).message };
+  }
+}
+
+/** An identity document was verified or rejected. */
+async function pushDocument(uid: string, status: string, label: string) {
+  if (!uid || (status !== 'verified' && status !== 'rejected')) return { pushed: 0, error: 'Invalid request.' };
+  const doc = label.slice(0, 80) || 'document';
+  const msg: PushMessage =
+    status === 'verified'
+      ? { title: 'Document verified ✅', body: `Your ${doc} has been verified.`, data: { type: 'account' } }
+      : { title: 'Document rejected', body: `Your ${doc} couldn’t be verified. Please upload it again in the app.`, data: { type: 'account' } };
+  try {
+    return { pushed: await pushToUser(uid, msg) };
   } catch (e) {
     return { pushed: 0, error: (e as Error).message };
   }
@@ -146,7 +232,11 @@ export async function POST(req: Request) {
 
     // Push-only events: a new job for all approved members, a payout paid to one member.
     if (event === 'newJob') return NextResponse.json(await pushNewJob(str(body.jobId)));
-    if (event === 'paymentCompleted') return NextResponse.json(await pushPayment(str(body.paymentId)));
+    if (event === 'paymentCompleted' || event === 'paymentUpdate') return NextResponse.json(await pushPayment(str(body.paymentId)));
+    if (event === 'jobCancelled') return NextResponse.json(await pushJobMembers(str(body.jobId), 'cancelled'));
+    if (event === 'jobChanged') return NextResponse.json(await pushJobMembers(str(body.jobId), 'changed'));
+    if (event === 'bookingAdded') return NextResponse.json(await pushBookingAdded(str(body.jobId), str(body.applicationId)));
+    if (event === 'documentStatus') return NextResponse.json(await pushDocument(str(body.uid), str(body.status), str(body.label)));
 
     const uid = str(body.uid);
     const template = EVENTS[event];

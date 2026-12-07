@@ -91,8 +91,15 @@ export async function pushNewJob(jobId: string) {
   else say(true, r.pushed ? `New job sent to ${r.pushed} member phone${r.pushed === 1 ? '' : 's'}.` : 'New job posted (no member has app notifications on yet).');
 }
 
-/** Tells the member's phone that their payout was paid. */
+/** Payout / penalty status changed: tells the member's phone (once per status; the server checks). */
 export async function pushPaymentCompleted(paymentId: string) {
-  const r = await pushOnly({ event: 'paymentCompleted', paymentId });
+  const r = await pushOnly({ event: 'paymentUpdate', paymentId });
   if (r.error) say(false, `Payment app notification not sent: ${r.error}`);
+}
+
+/** Other member-facing changes; only failures are shown. */
+export async function pushEvent(body: Record<string, string>, what: string) {
+  const r = await pushOnly(body);
+  if (r.error) say(false, `${what} app notification not sent: ${r.error}`);
+  else if (r.pushed) say(true, `${what}: app notification sent to ${r.pushed} phone${r.pushed === 1 ? '' : 's'}.`);
 }
