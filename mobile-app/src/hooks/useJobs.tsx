@@ -106,7 +106,8 @@ export function useApplyFlow(bookings: Booking[], onDone: () => void) {
       }
       const state = applyState(j, bookings);
       if (state.disabled) {
-        if (state.reason) Alert.alert('Time clash', `You’re already booked for “${state.reason}” at the same time.`);
+        if (state.reason)
+          Alert.alert('Time clash', `You’re booked for “${state.reason}”. Jobs need at least 1 hour between them, so you can’t book this one.`);
         return;
       }
       setJob(j);
