@@ -1,5 +1,5 @@
 /**
- * Shift reminder emails: 1 day (24 h) and 1 hour before every confirmed (approved) booking.
+ * Shift reminders (phone popup + email): 1 day (24 h) and 1 hour before every confirmed (approved) booking.
  * Run every few minutes by GET /api/cron/reminders (called by the GitHub Actions schedule).
  *
  * Job times are read in JOB_TIMEZONE (default Asia/Singapore), e.g. eventDate "2026-02-14",
@@ -10,6 +10,7 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from './admin';
 import { sendUserEmail } from './otp';
+import { pushToUser } from './push';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -103,6 +104,8 @@ export type ReminderRunResult = {
   timeZone: string;
   jobsChecked: number;
   sent: { day: number; hour: number };
+  /** How many of those also reached a phone as a popup. */
+  pushed: number;
   failed: { uid: string; jobId: string; kind: ReminderKind; error: string }[];
 };
 
@@ -112,7 +115,7 @@ export async function runShiftReminders(now = Date.now()): Promise<ReminderRunRe
   // A shift needing a reminder starts within the next ~24 h: today, tomorrow or (near midnight) the day after.
   const dates = [0, 1, 2].map((i) => ymdIn(now + i * DAY, tz));
   const jobs = await db.collection('jobs').where('eventDate', 'in', dates).get();
-  const result: ReminderRunResult = { timeZone: tz, jobsChecked: 0, sent: { day: 0, hour: 0 }, failed: [] };
+  const result: ReminderRunResult = { timeZone: tz, jobsChecked: 0, sent: { day: 0, hour: 0 }, pushed: 0, failed: [] };
 
   for (const job of jobs.docs) {
     const j = job.data();
@@ -141,21 +144,40 @@ export async function runShiftReminders(now = Date.now()): Promise<ReminderRunRe
       if (!claimed) continue;
 
       const sameDay = ymdIn(start, tz) === ymdIn(now, tz);
-      try {
-        await sendUserEmail(uid, kind === 'day' ? 'shiftReminderDay' : 'shiftReminderHour', {
+      const dayWord = sameDay ? 'today' : 'tomorrow';
+      const time = str(j.eventTime).split(/\s*[–-]\s*/)[0] || 'the scheduled time';
+      const where = [str(j.corporateName), str(j.title)].filter(Boolean).join(', ') || 'your job';
+      // Phone popup and email go out together; the reminder counts as sent if either works.
+      const [push, mail] = await Promise.allSettled([
+        pushToUser(
+          uid,
+          kind === 'day'
+            ? { title: `Shift ${dayWord} ⏰`, body: `Your shift for ${where} starts ${dayWord} at ${time}. Don’t be late!`, data: { type: 'shiftReminder', jobId: job.id } }
+            : {
+                title: 'Your shift starts in 1 hour ⏰',
+                body: `${where} starts at ${time}${str(j.location) ? ` at ${str(j.location)}` : ''}. Please be on time!`,
+                data: { type: 'shiftReminder', jobId: job.id },
+              },
+        ),
+        sendUserEmail(uid, kind === 'day' ? 'shiftReminderDay' : 'shiftReminderHour', {
           jobTitle: str(j.title) || null,
           corporateName: str(j.corporateName) || null,
           eventDate: shortDate(eventDate) || null,
           eventTime: str(j.eventTime).replace(/\s*[–-]\s*/, ' to ') || null,
           location: str(j.location) || null,
           bookingCode: `${eventDate.replace(/-/g, '')}_${app.id.slice(0, 5)}`,
-          dayWord: sameDay ? 'today' : 'tomorrow',
-        });
+          dayWord,
+        }),
+      ]);
+      const pushed = push.status === 'fulfilled' && push.value > 0;
+      if (pushed || mail.status === 'fulfilled') {
         result.sent[kind] += 1;
-      } catch (e) {
-        // Give it back so the next run tries again.
+        if (pushed) result.pushed += 1;
+      } else {
+        // Neither went out: give it back so the next run tries again.
         await app.ref.update({ [field]: FieldValue.delete(), [`${field}At`]: FieldValue.delete() }).catch(() => undefined);
-        result.failed.push({ uid, jobId: job.id, kind, error: (e as Error).message?.slice(0, 200) || 'error' });
+        const err = mail.status === 'rejected' ? (mail.reason as Error)?.message : 'no phone registered';
+        result.failed.push({ uid, jobId: job.id, kind, error: String(err).slice(0, 200) });
       }
     }
   }
