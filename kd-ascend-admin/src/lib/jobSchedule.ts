@@ -63,9 +63,21 @@ export function eventSlotOverlaps(
   dateB: string,
   timeB: string,
 ): boolean {
-  if (!dateA || !dateB || dateA !== dateB) return false;
-  const a = parseEventTimeRange(timeA);
-  const b = parseEventTimeRange(timeB);
-  if (!a || !b) return true;
-  return a.startMin < b.endMin && b.startMin < a.endMin;
+  const a = slotMinutes(dateA, timeA);
+  const b = slotMinutes(dateB, timeB);
+  if (!a || !b) return false;
+  // Overlapping, or less than 1 hour between them (same rule as the app). Works across dates / overnight.
+  return a[0] < b[1] + MIN_GAP_MIN && b[0] < a[1] + MIN_GAP_MIN;
+}
+
+/** Members need at least 1 hour between two bookings. */
+export const MIN_GAP_MIN = 60;
+
+/** [start, end] in minutes since 1970 (wall clock); an unreadable time counts as the whole day. */
+function slotMinutes(date: string, time: string): [number, number] | null {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec((date || '').trim());
+  if (!d) return null;
+  const day = Date.UTC(+d[1], +d[2] - 1, +d[3]) / 60000;
+  const r = parseEventTimeRange(time);
+  return r ? [day + r.startMin, day + r.endMin] : [day, day + 24 * 60 - 1];
 }

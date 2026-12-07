@@ -143,12 +143,20 @@ export function shiftHours(eventTime: string): number | null {
   return r ? Math.round(((r.endMin - r.startMin) / 60) * 10) / 10 : null;
 }
 
+/** Members must have at least this much time between two bookings (e.g. 10 AM–2 PM, then 3 PM at the earliest). */
+export const MIN_GAP_MS = 60 * 60 * 1000;
+
+/**
+ * True when two jobs overlap or are less than 1 hour apart. Works across dates and overnight shifts.
+ * A job whose time can't be read counts as the whole day.
+ */
 function overlaps(a: Job, b: Job): boolean {
-  if (!a.eventDate || a.eventDate !== b.eventDate) return false;
-  const x = parseEventTimeRange(a.eventTime);
-  const y = parseEventTimeRange(b.eventTime);
-  if (!x || !y) return true;
-  return x.startMin < y.endMin && y.startMin < x.endMin;
+  const as = eventStartMs(a);
+  const ae = eventEndMs(a);
+  const bs = eventStartMs(b);
+  const be = eventEndMs(b);
+  if (as == null || ae == null || bs == null || be == null) return false;
+  return as < be + MIN_GAP_MS && bs < ae + MIN_GAP_MS;
 }
 
 /** False during the last 1 h 30 min before the shift (and once it has started): the Cancel button is hidden. */
@@ -548,7 +556,9 @@ export async function applyToJob(job: Job, user: UserDoc, bookings: Booking[]): 
 
   const conflict = findTimeConflict(job, bookings);
   if (conflict)
-    throw new JobActionError(`You’re already booked for “${conflict.title}” at the same time.`);
+    throw new JobActionError(
+      `You’re booked for “${conflict.title}” (${timeLabel(conflict.eventTime)}). Jobs need at least 1 hour between them.`,
+    );
 
   if (await isBlockedBy(job.corporateId, user.uid))
     throw new JobActionError('You can’t apply for this organiser’s jobs.');

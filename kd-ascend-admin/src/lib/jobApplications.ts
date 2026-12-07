@@ -222,7 +222,7 @@ export async function addJobApplication(job: Job, user: AddApplicantInput): Prom
   }
   const conflict = findApplicationTimeConflict(user.userUid, fresh);
   if (conflict) {
-    throw new Error(`Time conflict with ${conflict.title} (${conflict.jobIdLabel}) on the same date and hours.`);
+    throw new Error(`Time conflict with ${conflict.title} (${conflict.jobIdLabel}): jobs need at least 1 hour between them.`);
   }
   const added = await addDoc(
     appsCol(fresh.id),
