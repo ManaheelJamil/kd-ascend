@@ -16,7 +16,7 @@ import { auth, db, getSecondaryAuth, storage } from './firebase';
 import { firestoreFileUrl, isFirestoreFile, saveFileToFirestore } from './fileStore';
 import { resubmitLabels } from './resubmit';
 import { ID_DOCS, SIDE_LABEL } from './types';
-import { emailUser, type EmailEvent } from './emailNotify';
+import { emailUser, pushEvent, type EmailEvent } from './emailNotify';
 import type { AccountStatus, IdDocKind, IdDocSide, IdentityDocuments, Payout, PersonalInfo, StoredFile, UserDoc } from './types';
 
 const usersCol = collection(db, 'users');
@@ -187,7 +187,7 @@ export const updatePayout = (uid: string, payout: Payout) =>
   updateDoc(userRef(uid), { payout, updatedAt: serverTimestamp() });
 
 /** Marks one of the user's documents as verified / rejected. */
-export async function setDocumentStatus(user: UserDoc, which: DocumentRef, status: 'verified' | 'rejected') {
+async function writeDocumentStatus(user: UserDoc, which: DocumentRef, status: 'verified' | 'rejected') {
   if (which.kind === 'idSide') {
     const pair = user.identityDocuments?.[which.doc];
     if (!pair) return;
@@ -217,6 +217,13 @@ export async function setDocumentStatus(user: UserDoc, which: DocumentRef, statu
     const documents = user.documents.map((d, i) => (i === which.index ? { ...d, status } : d));
     return updateDoc(userRef(user.uid), { documents, updatedAt: serverTimestamp() });
   }
+}
+
+/** Verifies / rejects one document and tells the member's phone. */
+export async function setDocumentStatus(user: UserDoc, which: DocumentRef, status: 'verified' | 'rejected') {
+  await writeDocumentStatus(user, which, status);
+  const label = listDocuments(user).find((d) => JSON.stringify(d.ref) === JSON.stringify(which))?.label ?? 'document';
+  void pushEvent({ event: 'documentStatus', uid: user.uid, status, label }, status === 'verified' ? 'Document verified' : 'Document rejected');
 }
 
 export type DocumentRef =

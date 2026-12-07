@@ -16,7 +16,7 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import { emailUser } from './emailNotify';
+import { emailUser, pushEvent } from './emailNotify';
 import { eventSlotOverlaps } from './jobSchedule';
 import { getAllJobs, getJob, jobsReady, type Job } from './jobs';
 import { liveStore, withoutUndefined } from './live';
@@ -224,7 +224,7 @@ export async function addJobApplication(job: Job, user: AddApplicantInput): Prom
   if (conflict) {
     throw new Error(`Time conflict with ${conflict.title} (${conflict.jobIdLabel}) on the same date and hours.`);
   }
-  await addDoc(
+  const added = await addDoc(
     appsCol(fresh.id),
     withoutUndefined({
       jobId: fresh.id,
@@ -239,6 +239,7 @@ export async function addJobApplication(job: Job, user: AddApplicantInput): Prom
       addedBy: adminId(),
     }),
   );
+  void pushEvent({ event: 'bookingAdded', jobId: fresh.id, applicationId: added.id }, 'Added to job');
 }
 
 export async function setApplicationStatus(

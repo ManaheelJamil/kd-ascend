@@ -349,7 +349,9 @@ export async function createPayoutsForClosedJob(job: Job): Promise<string[]> {
 export async function savePayment(id: string, input: PaymentInput, status: PaymentStatus): Promise<string> {
   const snap = await getDoc(paymentRef(id));
   if (!snap.exists()) throw new Error('Transaction not found.');
+  const before = (snap.data() as PaymentTransaction).status;
   await updateDoc(paymentRef(id), withoutUndefined({ ...computeFields(input, status), updatedAt: serverTimestamp(), updatedBy: adminId() }));
+  if (status !== before) void pushPaymentCompleted(id);
   return id;
 }
 
@@ -372,7 +374,7 @@ export async function updatePaymentStatus(id: string, status: PaymentStatus): Pr
   if (!snap.exists()) throw new Error('Transaction not found.');
   const before = (snap.data() as PaymentTransaction).status;
   await updateDoc(paymentRef(id), { status, lastUpdate: todayIso(), updatedAt: serverTimestamp(), updatedBy: adminId() });
-  if (status === 'completed' && before !== 'completed') void pushPaymentCompleted(id);
+  if (status !== before) void pushPaymentCompleted(id);
 }
 
 /** Verified (pending) or completed → checkout; draft / failed → edit. */
