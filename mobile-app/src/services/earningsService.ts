@@ -40,10 +40,11 @@ export type EarningRow = {
  * draft → Pending (job finished, admin hasn't checked the payout yet)
  * pending → Processing (checked, waiting to be paid)
  * completed → Paid (payout) / Deducted (penalty)
- * A penalty is "Deducted" as soon as the admin has confirmed it.
+ * A penalty stays "Pending" until the admin marks it Completed (same as the dashboard);
+ * only then is it "Deducted" and taken off the total.
  */
 export function txnLabel(t: PaymentTransaction): TxnLabel {
-  if (t.type === 'penalty') return t.status === 'draft' ? 'Pending' : 'Deducted';
+  if (t.type === 'penalty') return t.status === 'completed' ? 'Deducted' : 'Pending';
   if (t.status === 'completed') return 'Paid';
   if (t.status === 'pending') return 'Processing';
   return 'Pending';

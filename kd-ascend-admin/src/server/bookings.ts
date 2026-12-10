@@ -128,8 +128,8 @@ export const bookingHandlers: Record<string, Handler> = {
 
     if (created) {
       await pushToUser(uid, {
-        title: 'Penalty deducted',
-        body: `$${LATE_CANCEL_PENALTY.toFixed(2)} late-cancellation penalty${job.jobId ? ` for ${str(job.jobId)}` : ''} (cancelled less than 24 hours before the shift).`,
+        title: 'Late-cancellation penalty',
+        body: `A $${LATE_CANCEL_PENALTY.toFixed(2)} penalty was added${job.jobId ? ` for ${str(job.jobId)}` : ''} because you cancelled less than 24 hours before the shift. It will be deducted once the admin confirms it.`,
         data: { type: 'payment' },
       }).catch(() => 0);
     }

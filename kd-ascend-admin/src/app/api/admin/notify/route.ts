@@ -128,8 +128,13 @@ async function pushPayment(paymentId: string) {
     else if (p.status === 'completed') msg = { title: 'Payment received 💰', body: `${money(p.amount)}${forJob} has been paid to you.` };
     else if (p.status === 'failed')
       msg = { title: 'Payment failed', body: `We couldn’t pay ${money(p.amount)}${forJob}. Please check your payment details in the app.` };
-  } else if (p.type === 'penalty' && (p.status === 'pending' || p.status === 'completed')) {
-    msg = { title: 'Penalty deducted', body: `${money(p.amount)} late-cancellation penalty${forJob}.` };
+  } else if (p.type === 'penalty' && p.status === 'pending') {
+    msg = {
+      title: 'Late-cancellation penalty',
+      body: `A ${money(p.amount)} penalty was added${forJob}. It will be deducted once the admin confirms it.`,
+    };
+  } else if (p.type === 'penalty' && p.status === 'completed') {
+    msg = { title: 'Penalty deducted', body: `${money(p.amount)} late-cancellation penalty${forJob} has been deducted.` };
   }
   if (!msg) return { pushed: 0, skipped: true };
   try {

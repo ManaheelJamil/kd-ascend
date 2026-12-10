@@ -352,7 +352,15 @@ export async function savePayment(id: string, input: PaymentInput, status: Payme
   const snap = await getDoc(paymentRef(id));
   if (!snap.exists()) throw new Error('Transaction not found.');
   const before = (snap.data() as PaymentTransaction).status;
-  await updateDoc(paymentRef(id), withoutUndefined({ ...computeFields(input, status), updatedAt: serverTimestamp(), updatedBy: adminId() }));
+  await updateDoc(
+    paymentRef(id),
+    withoutUndefined({
+      ...computeFields(input, status),
+      ...(status === 'completed' && before !== 'completed' ? { completedAt: serverTimestamp() } : {}),
+      updatedAt: serverTimestamp(),
+      updatedBy: adminId(),
+    }),
+  );
   if (status !== before) void pushPaymentCompleted(id);
   return id;
 }
@@ -375,7 +383,13 @@ export async function updatePaymentStatus(id: string, status: PaymentStatus): Pr
   const snap = await getDoc(paymentRef(id));
   if (!snap.exists()) throw new Error('Transaction not found.');
   const before = (snap.data() as PaymentTransaction).status;
-  await updateDoc(paymentRef(id), { status, lastUpdate: todayIso(), updatedAt: serverTimestamp(), updatedBy: adminId() });
+  await updateDoc(paymentRef(id), {
+    status,
+    lastUpdate: todayIso(),
+    ...(status === 'completed' && before !== 'completed' ? { completedAt: serverTimestamp() } : {}),
+    updatedAt: serverTimestamp(),
+    updatedBy: adminId(),
+  });
   if (status !== before) void pushPaymentCompleted(id);
 }
 

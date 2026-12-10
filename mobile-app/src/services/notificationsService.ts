@@ -194,14 +194,24 @@ export function buildNotifications(
         at: t.createdAt?.toMillis?.() ?? 0,
         target: 'earnings',
       });
-    } else if (t.type === 'penalty' && t.status !== 'draft') {
+    } else if (t.type === 'penalty' && t.status === 'pending') {
       list.push({
-        id: `penalty_${t.id}`,
+        id: `penalty_added_${t.id}`,
+        kind: 'pending',
+        category: 'payment',
+        title: 'Late-cancellation penalty',
+        body: `A ${money(t.amount)} penalty was added for ${where}. It will be deducted once the admin confirms it.`,
+        at: t.createdAt?.toMillis?.() ?? 0,
+        target: 'earnings',
+      });
+    } else if (t.type === 'penalty' && t.status === 'completed') {
+      list.push({
+        id: `penalty_deducted_${t.id}`,
         kind: 'error',
         category: 'payment',
         title: 'Penalty deducted',
         body: `A late-cancellation penalty of ${money(t.amount)} for ${where} has been deducted.`,
-        at: t.completedAtMs ?? t.createdAt?.toMillis?.() ?? 0,
+        at: t.completedAtMs ?? t.updatedAtMs ?? t.createdAt?.toMillis?.() ?? 0,
         target: 'earnings',
       });
     }

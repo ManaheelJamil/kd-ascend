@@ -184,20 +184,13 @@ service cloud.firestore {
           && resource.data.userUid == request.auth.uid
           && (
             // Cancel (pending or approved). The server time is what counts for the late-cancel penalty.
-            (resource.data.status in ['pending', 'approved']
+            resource.data.status in ['pending', 'approved']
               && request.resource.data.status == 'cancelled'
               && request.resource.data.cancelledAtServer == request.time
               && request.resource.data.statusUpdatedAt == request.time
               && request.resource.data.diff(resource.data).affectedKeys()
-                   .hasOnly(['status', 'cancelledAt', 'cancelledAtServer', 'statusUpdatedAt']))
-            ||
-            // Apply again after cancelling (not after an admin rejected them).
-            (resource.data.status == 'cancelled'
-              && request.resource.data.status == 'pending'
-              && request.resource.data.statusUpdatedAt == request.time
-              && request.resource.data.diff(resource.data).affectedKeys()
-                   .hasOnly(['status', 'statusUpdatedAt', 'name', 'phone', 'doneBefore'])
-              && canApplyToJob())
+                   .hasOnly(['status', 'cancelledAt', 'cancelledAtServer', 'statusUpdatedAt'])
+            // No "apply again": once a member cancels a booking, they can't apply for that job again.
           );
       }
     }
