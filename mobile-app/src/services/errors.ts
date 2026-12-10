@@ -1,5 +1,6 @@
 const MESSAGES: Record<string, string> = {
   'auth/invalid-email': 'Please enter a valid email address.',
+  'app/admin-account': 'This is an admin account. Admins can’t use the app — please sign in to the admin dashboard instead.',
   'auth/user-not-found': 'Incorrect email or password.',
   'auth/wrong-password': 'Incorrect email or password.',
   'auth/invalid-credential': 'Incorrect email or password.',

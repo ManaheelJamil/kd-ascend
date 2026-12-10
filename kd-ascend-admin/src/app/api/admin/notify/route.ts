@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { adminAuth, adminDb, ConfigError } from '@/server/admin';
 import { sendUserEmail } from '@/server/otp';
 import { pushToApprovedMembers, pushToUser, pushToUsers, type PushMessage } from '@/server/push';
+import { runShiftReminders } from '@/server/reminders';
 import { FieldValue } from 'firebase-admin/firestore';
 import type { TemplateName } from '@/server/emailTemplates';
 
@@ -257,6 +258,9 @@ export async function POST(req: Request) {
     ]);
     const pushed = push.status === 'fulfilled' ? push.value : 0;
     if (push.status === 'rejected') console.error(`[api/admin/notify] push ${event} to ${uid}`, push.reason);
+    // A booking confirmed when the shift is already within the hour (or the day) gets its reminder now,
+    // not at the next scheduled run.
+    if (event === 'bookingConfirmed') await runShiftReminders().catch((e) => console.error('[api/admin/notify] reminders', e));
     if (mail.status === 'fulfilled') return NextResponse.json({ sent: true, to: mail.value, pushed });
 
     const e = mail.reason;
