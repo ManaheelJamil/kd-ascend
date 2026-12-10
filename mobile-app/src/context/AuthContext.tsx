@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { onAuthStateChanged, reload, type FirebaseAuthTypes } from '@react-native-firebase/auth';
 import { onSnapshot, setDoc, serverTimestamp } from '@react-native-firebase/firestore';
 import { auth } from '../firebase';
-import { getRememberMe, signOut } from '../services/authService';
+import { getRememberMe, isAdminAccount, signOut } from '../services/authService';
 import { isOnboardingComplete, markSubmitted, userRef, type UserDoc } from '../services/userService';
 import { isDevEmailOtp, isDevOtp, writeDevFlag, type DevFlags } from '../services/devOtp';
 
@@ -64,6 +64,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             // Offline etc.: keep the session and carry on.
           }
         }
+      }
+      // Admin accounts can't use the member app (they use the dashboard): sign them straight out.
+      if (next && (await isAdminAccount())) {
+        await signOut();
+        return; // the listener fires again with null
       }
       setUser(next);
       setInitializing(false);

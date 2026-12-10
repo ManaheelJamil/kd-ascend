@@ -35,9 +35,29 @@ export async function getRememberedEmail(): Promise<string | null> {
   }
 }
 
+/** Thrown when an admin account tries to sign in to the member app. */
+export const ADMIN_ACCOUNT_MESSAGE = 'This is an admin account. Admins can’t use the app — please sign in to the admin dashboard instead.';
+
+/**
+ * Admin accounts (listed in Firestore /admins) can only use the dashboard.
+ * Asks the server; if it can't be reached (offline), the account is let through.
+ */
+export async function isAdminAccount(): Promise<boolean> {
+  try {
+    const res = await callFunction<{ admin: boolean }>('accountRole');
+    return !!res?.admin;
+  } catch {
+    return false;
+  }
+}
+
 export async function login(email: string, password: string, remember: boolean) {
   const cleanEmail = email.trim().toLowerCase();
   const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+  if (await isAdminAccount()) {
+    await fbSignOut(auth).catch(() => undefined);
+    throw Object.assign(new Error(ADMIN_ACCOUNT_MESSAGE), { code: 'app/admin-account' });
+  }
   // Saved only after a successful sign-in.
   await setRememberMe(remember);
   if (remember) await AsyncStorage.setItem(REMEMBERED_EMAIL_KEY, cleanEmail);

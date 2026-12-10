@@ -16,6 +16,8 @@ const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 /** The "1 day before" reminder is still sent for a booking confirmed later (e.g. 10 h before), unless the shift is this close. */
 const DAY_CUTOFF = 2 * HOUR;
+/** The scheduler calls every 5 minutes: send up to 3 minutes early so a reminder lands at the full hour / day, not after it. */
+const EARLY = 3 * 60 * 1000;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export const jobTimeZone = () => process.env.JOB_TIMEZONE || 'Asia/Singapore';
@@ -95,8 +97,8 @@ export function dueReminder(
   sent: { dayFor?: number | null; hourFor?: number | null },
 ): ReminderKind | null {
   if (start <= now) return null;
-  if (now >= start - HOUR) return sent.hourFor === start ? null : 'hour';
-  if (now >= start - DAY && now < start - DAY_CUTOFF) return sent.dayFor === start ? null : 'day';
+  if (now >= start - HOUR - EARLY) return sent.hourFor === start ? null : 'hour';
+  if (now >= start - DAY - EARLY && now < start - DAY_CUTOFF) return sent.dayFor === start ? null : 'day';
   return null;
 }
 

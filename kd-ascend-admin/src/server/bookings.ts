@@ -26,6 +26,13 @@ export function isLateCancel(start: number | null, cancelledAt: number): boolean
  * the penalty document id is fixed per booking, the same id the dashboard uses.
  */
 export const bookingHandlers: Record<string, Handler> = {
+  /** The app asks this right after sign-in: admin accounts may only use the dashboard, not the app. */
+  async accountRole(_data, uid) {
+    if (!uid) throw new FnError('unauthenticated', 'Please sign in again.');
+    const admin = (await adminDb().doc(`admins/${uid}`).get()).exists;
+    return { admin };
+  },
+
   async applyCancelPenalty(data, uid) {
     if (!uid) throw new FnError('unauthenticated', 'Please sign in again.');
     const jobId = str(data.jobId);
