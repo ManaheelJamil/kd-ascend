@@ -68,12 +68,23 @@ export function useMyBookings(uid: string | undefined) {
 
 export type ApplyState = { label: string; disabled: boolean; reason?: string };
 
+/**
+ * Jobs applied for in this session, until the live bookings list catches up. Lets the button
+ * switch to "Applied" the moment the application is saved instead of a few seconds later.
+ */
+const appliedNow = new Map<string, number>();
+const APPLIED_NOW_MS = 2 * 60 * 1000;
+
 /** What the Apply button says for one job. */
 export function applyState(job: Job, bookings: Booking[]): ApplyState {
   const mine = bookings.find((b) => b.job.id === job.id);
   if (mine?.app.status === 'pending') return { label: 'Applied', disabled: true };
   if (mine?.app.status === 'approved') return { label: 'Booked', disabled: true };
   if (mine?.app.status === 'rejected') return { label: 'Not Selected', disabled: true };
+  // Cancelled once = can't apply for this job again.
+  if (mine?.app.status === 'cancelled') return { label: 'Cancelled', disabled: true };
+  const at = appliedNow.get(job.id);
+  if (at != null && Date.now() - at < APPLIED_NOW_MS) return { label: 'Applied', disabled: true };
   if (slotsLeft(job) === 0) return { label: 'Fully Booked', disabled: true };
   const clash = findTimeConflict(job, bookings);
   if (clash) return { label: 'Time Clash', disabled: true, reason: clash.title };
@@ -94,6 +105,8 @@ export function useApplyFlow(bookings: Booking[], onDone: () => void) {
   const [job, setJob] = useState<Job | null>(null);
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  /** Goes up after each successful application, so job lists redraw their buttons straight away. */
+  const [version, setVersion] = useState(0);
 
   const start = useCallback(
     (j: Job) => {
@@ -106,7 +119,9 @@ export function useApplyFlow(bookings: Booking[], onDone: () => void) {
       }
       const state = applyState(j, bookings);
       if (state.disabled) {
-        if (state.reason)
+        if (state.label === 'Cancelled')
+          Alert.alert('Booking cancelled', 'You cancelled your booking for this job, so you can’t apply for it again.');
+        else if (state.reason)
           Alert.alert('Time clash', `You’re booked for “${state.reason}”. Jobs need at least 1 hour between them, so you can’t book this one.`);
         return;
       }
@@ -120,6 +135,8 @@ export function useApplyFlow(bookings: Booking[], onDone: () => void) {
     setBusy(true);
     try {
       await applyToJob(job, profile, bookings);
+      appliedNow.set(job.id, Date.now());
+      setVersion((v) => v + 1);
       setJob(null);
       setSubmitted(true);
     } catch (e) {
@@ -159,7 +176,7 @@ export function useApplyFlow(bookings: Booking[], onDone: () => void) {
     [job, busy, submitted, bookings, profile],
   );
 
-  return { start, modals };
+  return { start, modals, version };
 }
 
 /* ------------------------------------------------------------------ filtering / sorting */

@@ -70,6 +70,7 @@ export default function JobSearchScreen({ navigation }: ScreenProps<'JobSearch'>
       </View>
 
       <FlatList
+        extraData={[bookings, apply.version]}
         data={shown}
         keyExtractor={(j) => j.id}
         keyboardShouldPersistTaps="handled"

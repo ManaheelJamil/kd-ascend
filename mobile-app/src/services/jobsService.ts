@@ -81,6 +81,8 @@ export type PaymentTransaction = {
   note?: string;
   /** When the admin completed the payment (ms), if completed. */
   completedAtMs?: number;
+  /** Last change by the admin (ms). */
+  updatedAtMs?: number;
   applicationId?: string;
   hourlyRate: number;
   adjustedHours: number;
@@ -480,6 +482,7 @@ export function subscribeMyPayments(
               t.completedAt && typeof (t.completedAt as { toMillis?: () => number }).toMillis === 'function'
                 ? (t.completedAt as { toMillis: () => number }).toMillis()
                 : undefined,
+            updatedAtMs: tsMs(t.updatedAt),
             applicationId: typeof t.applicationId === 'string' ? t.applicationId : undefined,
             hourlyRate: Number(t.hourlyRate ?? 0) || 0,
             adjustedHours: Number(t.adjustedHours ?? 0) || 0,
@@ -553,6 +556,8 @@ export async function applyToJob(job: Job, user: UserDoc, bookings: Booking[]): 
     throw new JobActionError('The organiser didn’t select you for this job.');
   if (mine && (mine.app.status === 'pending' || mine.app.status === 'approved'))
     throw new JobActionError('You’ve already applied for this job.');
+  if (mine && mine.app.status === 'cancelled')
+    throw new JobActionError('You cancelled your booking for this job, so you can’t apply for it again.');
 
   const conflict = findTimeConflict(job, bookings);
   if (conflict)
@@ -565,21 +570,6 @@ export async function applyToJob(job: Job, user: UserDoc, bookings: Booking[]): 
 
   const doneBefore = bookings.filter((b) => bookingState(b) === 'completed').length;
   const name = user.profile?.fullName?.trim() || user.email.split('@')[0];
-
-  // Applied before and cancelled (possibly through the admin with another id): apply again.
-  if (mine && mine.app.status === 'cancelled') {
-    if (mine.app.id !== user.uid) {
-      throw new JobActionError('Please contact support to re-apply for this job.');
-    }
-    await updateDoc(doc(db, 'jobs', job.id, 'applications', user.uid), {
-      status: 'pending',
-      name,
-      phone: user.phone ?? '',
-      doneBefore: String(doneBefore).padStart(2, '0'),
-      statusUpdatedAt: serverTimestamp(),
-    });
-    return;
-  }
 
   await setDoc(doc(db, 'jobs', job.id, 'applications', user.uid), {
     jobId: job.id,

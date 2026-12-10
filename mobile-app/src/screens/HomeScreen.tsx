@@ -112,6 +112,7 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
     <View style={styles.root}>
       <StatusBar style="dark" />
       <FlatList
+        extraData={[bookings, apply.version]}
         data={shown}
         keyExtractor={(j) => j.id}
         contentContainerStyle={[styles.content, { paddingTop: insets.top + 10 }]}
