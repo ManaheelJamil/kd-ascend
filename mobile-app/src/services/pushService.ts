@@ -5,7 +5,7 @@
  * posts a new job, or pays the member.
  */
 import { arrayRemove, arrayUnion, doc, updateDoc } from '@react-native-firebase/firestore';
-import { db } from '../firebase';
+import { callFunction, db } from '../firebase';
 import { ensureAndroidChannel, ensurePermission, notificationsModule } from './notificationsModule';
 
 /** From app.json → expo.extra.eas.projectId. */
@@ -23,7 +23,12 @@ export async function registerPushToken(uid: string): Promise<void> {
     if (!(await ensurePermission(n))) return;
     const res = await n.getExpoPushTokenAsync({ projectId: EAS_PROJECT_ID });
     token = res.data;
-    await updateDoc(doc(db, 'users', uid), { pushTokens: arrayUnion(token) });
+    try {
+      // Server: saves the token on this account and removes it from any other account it was on.
+      await callFunction('registerPushToken', { token });
+    } catch {
+      await updateDoc(doc(db, 'users', uid), { pushTokens: arrayUnion(token) }); // older server: just add it
+    }
     registeredFor = uid;
   } catch (e) {
     console.warn('[push] register failed', e);
@@ -34,7 +39,9 @@ export async function registerPushToken(uid: string): Promise<void> {
 export async function unregisterPushToken(uid: string | null | undefined): Promise<void> {
   if (!uid || !token) return;
   try {
-    await updateDoc(doc(db, 'users', uid), { pushTokens: arrayRemove(token) });
+    await callFunction('unregisterPushToken', { token }).catch(() =>
+      updateDoc(doc(db, 'users', uid), { pushTokens: arrayRemove(token) }),
+    );
   } catch (e) {
     console.warn('[push] unregister failed', e);
   }
