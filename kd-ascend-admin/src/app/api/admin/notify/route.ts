@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { adminAuth, adminDb, ConfigError } from '@/server/admin';
 import { sendUserEmail } from '@/server/otp';
+import { deleteMemberAccount } from '@/server/accounts';
 import { pushToApprovedMembers, pushToUser, pushToUsers, type PushMessage } from '@/server/push';
 import { runShiftReminders } from '@/server/reminders';
 import { FieldValue } from 'firebase-admin/firestore';
@@ -99,12 +100,12 @@ async function pushNewJob(jobId: string) {
     .filter(Boolean)
     .join(' · ');
   try {
-    const pushed = await pushToApprovedMembers({
+    const { phones, members } = await pushToApprovedMembers({
       title: `New job: ${str(claimed.title) || 'Job opening'} 💼`,
       body: parts ? `${parts}. Tap to apply before slots fill up!` : 'Tap to see the details and apply.',
       data: { type: 'newJob', jobId },
     });
-    return { pushed };
+    return { pushed: phones, members };
   } catch (e) {
     await ref.update({ pushedAt: FieldValue.delete() }).catch(() => undefined);
     return { pushed: 0, error: (e as Error).message };
@@ -243,6 +244,17 @@ export async function POST(req: Request) {
     if (event === 'jobChanged') return NextResponse.json(await pushJobMembers(str(body.jobId), 'changed'));
     if (event === 'bookingAdded') return NextResponse.json(await pushBookingAdded(str(body.jobId), str(body.applicationId)));
     if (event === 'documentStatus') return NextResponse.json(await pushDocument(str(body.uid), str(body.status), str(body.label)));
+    // Delete a member: profile + login, so their email can sign up again.
+    if (event === 'deleteUser') {
+      const target = str(body.uid);
+      if (!target) return NextResponse.json({ error: 'Missing user.' }, { status: 400 });
+      try {
+        await deleteMemberAccount(target);
+        return NextResponse.json({ deleted: true });
+      } catch (e) {
+        return NextResponse.json({ deleted: false, error: (e as Error).message }, { status: 500 });
+      }
+    }
 
     const uid = str(body.uid);
     const template = EVENTS[event];

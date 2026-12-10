@@ -19,7 +19,7 @@ const EXPO_URL = 'https://exp.host/--/api/v2/push/send';
 const isExpoToken = (t: unknown): t is string => typeof t === 'string' && /^Expo(nent)?PushToken\[.+\]$/.test(t);
 
 /** Sends one message to many tokens. Returns how many Expo accepted; removes dead tokens. */
-async function sendToTokens(owners: Map<string, string>, msg: PushMessage): Promise<number> {
+async function sendToTokens(owners: Map<string, string>, msg: PushMessage, reached?: Set<string>): Promise<number> {
   const tokens = [...owners.keys()];
   let ok = 0;
   for (let i = 0; i < tokens.length; i += 100) {
@@ -49,7 +49,10 @@ async function sendToTokens(owners: Map<string, string>, msg: PushMessage): Prom
     }
     const dead: { uid: string; token: string }[] = [];
     json.data.forEach((t, k) => {
-      if (t.status === 'ok') ok += 1;
+      if (t.status === 'ok') {
+        ok += 1;
+        reached?.add(owners.get(batch[k])!);
+      }
       else if (t.details?.error === 'DeviceNotRegistered') dead.push({ uid: owners.get(batch[k])!, token: batch[k] });
       else console.warn('[push] ticket error', t.message);
     });
@@ -91,11 +94,13 @@ export async function pushToUsers(uids: string[], msg: PushMessage): Promise<num
   return sendToTokens(owners, msg);
 }
 
-/** Push to every approved member. Returns the number of phones reached. */
-export async function pushToApprovedMembers(msg: PushMessage): Promise<number> {
+/** Push to every approved member. Returns how many phones and how many members (people) were reached. */
+export async function pushToApprovedMembers(msg: PushMessage): Promise<{ phones: number; members: number }> {
   const snap = await adminDb().collection('users').where('status', '==', 'approved').get();
   const owners = new Map<string, string>();
   snap.docs.forEach((d) => tokensOf(d.id, d.data(), owners));
-  if (!owners.size) return 0;
-  return sendToTokens(owners, msg);
+  if (!owners.size) return { phones: 0, members: 0 };
+  const reached = new Set<string>();
+  const phones = await sendToTokens(owners, msg, reached);
+  return { phones, members: reached.size };
 }

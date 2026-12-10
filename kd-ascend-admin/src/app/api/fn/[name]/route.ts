@@ -3,8 +3,9 @@ import { adminAuth, configStatus, ConfigError } from '@/server/admin';
 import { FnError, handlers as otpHandlers } from '@/server/otp';
 import { supportHandlers } from '@/server/support';
 import { bookingHandlers } from '@/server/bookings';
+import { accountHandlers } from '@/server/accounts';
 
-const handlers = { ...otpHandlers, ...supportHandlers, ...bookingHandlers };
+const handlers = { ...otpHandlers, ...supportHandlers, ...bookingHandlers, ...accountHandlers };
 
 /**
  * HTTPS endpoint for the mobile app: POST /api/fn/<functionName>

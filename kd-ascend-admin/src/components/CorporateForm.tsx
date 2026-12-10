@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
@@ -34,6 +34,7 @@ export function CorporateForm(props: CorporateFormProps) {
   const [errors, setErrors] = useState<CorporateErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const busyRef = useRef(false);
   const [saved, setSaved] = useState(false);
   const [created, setCreated] = useState<{
     id: string;
@@ -64,6 +65,8 @@ export function CorporateForm(props: CorporateFormProps) {
       return;
     }
 
+    if (busyRef.current || created) return;
+    busyRef.current = true;
     setSaving(true);
     try {
       if (isEdit && corporate) {
@@ -82,6 +85,7 @@ export function CorporateForm(props: CorporateFormProps) {
     } catch (err) {
       setFormError((err as Error).message);
     } finally {
+      busyRef.current = false;
       setSaving(false);
     }
   };
@@ -104,7 +108,7 @@ export function CorporateForm(props: CorporateFormProps) {
         </div>
       </div>
 
-      <div className="grid gap-[27px] xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-1 gap-[27px] xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex flex-col gap-[27px]">
           <Card pad="lg">
             <h2 className={ui.sectionTitleSm}>Company Information</h2>
@@ -131,7 +135,7 @@ export function CorporateForm(props: CorporateFormProps) {
             >
               Cancel
             </Button>
-            <Button className="h-[51px] min-w-[162px] font-semibold" onClick={submit} loading={saving}>
+            <Button className="h-[51px] min-w-[162px] font-semibold" onClick={submit} loading={saving} disabled={!!created}>
               {isEdit ? 'Save changes' : 'Create Corporate'}
             </Button>
           </div>
@@ -176,7 +180,7 @@ export function CorporateForm(props: CorporateFormProps) {
 
       <FormSuccessModal
         open={!!created}
-        onClose={() => setCreated(null)}
+        onClose={() => router.push('/corporates')}
         title="Corporate created"
         description="The partner is in your corporates list. You can post jobs once their status is Active."
         details={

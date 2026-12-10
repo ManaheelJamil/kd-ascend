@@ -10,6 +10,8 @@ type Handler = (data: Record<string, unknown>, uid: string | null) => Promise<un
 /** Cancelling a booking less than this before the shift starts costs a penalty. */
 export const LATE_CANCEL_MS = 24 * 60 * 60 * 1000;
 export const LATE_CANCEL_PENALTY = 50;
+/** Members can't cancel in the app during the last 1 h 30 min before the shift. */
+const CANCEL_CUTOFF_MS = 90 * 60 * 1000;
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
@@ -65,6 +67,54 @@ export const bookingHandlers: Record<string, Handler> = {
     if (!uid) throw new FnError('unauthenticated', 'Please sign in again.');
     const admin = (await adminDb().doc(`admins/${uid}`).get()).exists;
     return { admin };
+  },
+
+  /**
+   * The member cancels their own booking. Done on the server so it doesn't depend on the phone's
+   * clock or the Firestore rules version; then the late-cancel penalty check runs.
+   */
+  async cancelMyBooking(data, uid) {
+    if (!uid) throw new FnError('unauthenticated', 'Please sign in again.');
+    const jobId = str(data.jobId);
+    const applicationId = str(data.applicationId) || uid;
+    if (!jobId) throw new FnError('invalid-argument', 'Missing job.');
+    const db = adminDb();
+    const appRef = db.doc(`jobs/${jobId}/applications/${applicationId}`);
+    const jobRef = db.doc(`jobs/${jobId}`);
+    const tz = jobTimeZone();
+
+    await db.runTransaction(async (tx) => {
+      const [appSnap, jobSnap] = await Promise.all([tx.get(appRef), tx.get(jobRef)]);
+      const app = appSnap.data();
+      if (!app || str(app.userUid) !== uid) throw new FnError('not-found', 'Booking not found.');
+      if (app.status === 'cancelled') return; // already cancelled (e.g. tapped twice)
+      if (app.status !== 'pending' && app.status !== 'approved') {
+        throw new FnError('failed-precondition', 'This booking can’t be cancelled.');
+      }
+      const job = jobSnap.data() ?? {};
+      const eventDate = str(job.eventDate);
+      const start = shiftStartMs(eventDate, str(job.eventTime), tz) ?? dayStartMs(eventDate, tz);
+      const now = Date.now();
+      if (start != null && now >= start) {
+        throw new FnError('failed-precondition', 'This shift has already started, so it can’t be cancelled here.');
+      }
+      if (start != null && start - now <= CANCEL_CUTOFF_MS) {
+        throw new FnError('failed-precondition', 'Cancellation closes 1 hour 30 minutes before the shift starts. Please contact the admin.');
+      }
+      tx.update(appRef, {
+        status: 'cancelled',
+        cancelledAt: new Date(now).toISOString(),
+        cancelledAtServer: FieldValue.serverTimestamp(),
+        statusUpdatedAt: FieldValue.serverTimestamp(),
+      });
+    });
+
+    // Keep the job's "slots left" right (members can't read other people's applications).
+    const approved = await db.collection(`jobs/${jobId}/applications`).where('status', '==', 'approved').count().get();
+    await jobRef.update({ approvedCount: approved.data().count }).catch(() => undefined);
+
+    const penalty = (await bookingHandlers.applyCancelPenalty({ jobId, applicationId }, uid)) as { penalty: boolean };
+    return { cancelled: true, penalty: penalty.penalty };
   },
 
   async applyCancelPenalty(data, uid) {
