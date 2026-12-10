@@ -42,6 +42,8 @@ export type TemplateVars = {
   bookingCode?: string | null;
   /** Shift reminder: "today" or "tomorrow". */
   dayWord?: string | null;
+  /** Shift reminder: time left when it was sent, e.g. "1 hour", "35 minutes", "23 hours". */
+  timeLeft?: string | null;
 };
 
 export type RenderedEmail = { subject: string; html: string; text: string };
@@ -340,14 +342,17 @@ export function renderEmail(name: TemplateName, vars: TemplateVars = {}): Render
       if (vars.location) details.push(['Location', vars.location]);
       if (vars.bookingCode) details.push(['Booking ID', vars.bookingCode]);
       const day = name === 'shiftReminderDay';
-      subject = day ? `Reminder: your shift is ${vars.dayWord || 'tomorrow'} — ${job}` : `Your shift starts in 1 hour — ${job}`;
+      const left = vars.timeLeft?.trim() || (day ? '' : '1 hour');
+      subject = day
+        ? `Reminder: your shift is ${vars.dayWord || 'tomorrow'}${left ? ` (in ${left})` : ''} — ${job}`
+        : `Your shift starts in ${left} — ${job}`;
       b = {
-        title: day ? 'Shift Reminder' : 'Shift Starts in 1 Hour',
+        title: day ? 'Shift Reminder' : `Shift Starts in ${left.replace(/\b\w/g, (c) => c.toUpperCase())}`,
         paragraphs: [
           hello,
           day
-            ? `This is a reminder that your shift for <b>${esc(job)}</b> is ${esc(vars.dayWord || 'tomorrow')}, starting at <b>${esc(at)}</b>.`
-            : `Your shift for <b>${esc(job)}</b> starts in about 1 hour, at <b>${esc(at)}</b>. Please make your way there now.`,
+            ? `This is a reminder that your shift for <b>${esc(job)}</b> is ${esc(vars.dayWord || 'tomorrow')}, starting at <b>${esc(at)}</b>${left ? ` (in ${esc(left)})` : ''}.`
+            : `Your shift for <b>${esc(job)}</b> starts in <b>${esc(left)}</b>, at <b>${esc(at)}</b>. Please make your way there now.`,
         ],
         details,
         after: day

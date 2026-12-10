@@ -90,6 +90,18 @@ function shortDate(iso: string) {
 
 export type ReminderKind = 'day' | 'hour';
 
+/** Time left until the shift, as shown in the reminder: "1 hour", "35 minutes", "23 hours", "5 hours 20 minutes". */
+export function formatTimeLeft(ms: number): string {
+  const m = Math.max(1, Math.round(ms / 60000));
+  if (m < 57) return `${m} minute${m === 1 ? '' : 's'}`;
+  if (m <= 64) return '1 hour';
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  if (r <= 4) return `${h} hours`;
+  if (r >= 56) return `${h + 1} hours`;
+  return `${h} hour${h === 1 ? '' : 's'} ${r} minutes`;
+}
+
 /** Which reminder (if any) is due for a shift starting at `start`, given what was already sent. */
 export function dueReminder(
   start: number,
@@ -149,14 +161,19 @@ export async function runShiftReminders(now = Date.now()): Promise<ReminderRunRe
       const dayWord = sameDay ? 'today' : 'tomorrow';
       const time = str(j.eventTime).split(/\s*[–-]\s*/)[0] || 'the scheduled time';
       const where = [str(j.corporateName), str(j.title)].filter(Boolean).join(', ') || 'your job';
+      const left = formatTimeLeft(start - now);
       // Phone popup and email go out together; the reminder counts as sent if either works.
       const [push, mail] = await Promise.allSettled([
         pushToUser(
           uid,
           kind === 'day'
-            ? { title: `Shift ${dayWord} ⏰`, body: `Your shift for ${where} starts ${dayWord} at ${time}. Don’t be late!`, data: { type: 'shiftReminder', jobId: job.id } }
+            ? {
+                title: `Shift ${dayWord} ⏰`,
+                body: `Your shift for ${where} starts ${dayWord} at ${time} (in ${left}). Don’t be late!`,
+                data: { type: 'shiftReminder', jobId: job.id },
+              }
             : {
-                title: 'Your shift starts in 1 hour ⏰',
+                title: `Your shift starts in ${left} ⏰`,
                 body: `${where} starts at ${time}${str(j.location) ? ` at ${str(j.location)}` : ''}. Please be on time!`,
                 data: { type: 'shiftReminder', jobId: job.id },
               },
@@ -169,6 +186,7 @@ export async function runShiftReminders(now = Date.now()): Promise<ReminderRunRe
           location: str(j.location) || null,
           bookingCode: `${eventDate.replace(/-/g, '')}_${app.id.slice(0, 5)}`,
           dayWord,
+          timeLeft: left,
         }),
       ]);
       const pushed = push.status === 'fulfilled' && push.value > 0;
