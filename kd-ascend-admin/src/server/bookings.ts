@@ -25,7 +25,41 @@ export function isLateCancel(start: number | null, cancelledAt: number): boolean
  * penalty (status "pending", so the member sees it in Earnings) and sends a push. Safe to call twice:
  * the penalty document id is fixed per booking, the same id the dashboard uses.
  */
+const EXPO_TOKEN = /^Expo(nent)?PushToken\[.+\]$/;
+
 export const bookingHandlers: Record<string, Handler> = {
+  /**
+   * One phone = one account. Saves this phone's push token on the signed-in member and removes it
+   * from every other account (left there when someone tested several accounts on one phone),
+   * so each person only gets their own popups.
+   */
+  async registerPushToken(data, uid) {
+    if (!uid) throw new FnError('unauthenticated', 'Please sign in again.');
+    const token = str(data.token);
+    if (!EXPO_TOKEN.test(token)) throw new FnError('invalid-argument', 'Invalid push token.');
+    const db = adminDb();
+    const holders = await db.collection('users').where('pushTokens', 'array-contains', token).get();
+    const batch = db.batch();
+    let moved = 0;
+    holders.docs.forEach((d) => {
+      if (d.id === uid) return;
+      batch.update(d.ref, { pushTokens: FieldValue.arrayRemove(token) });
+      moved += 1;
+    });
+    batch.set(db.doc(`users/${uid}`), { pushTokens: FieldValue.arrayUnion(token) }, { merge: true });
+    await batch.commit();
+    return { ok: true, movedFrom: moved };
+  },
+
+  /** Signing out: this phone stops getting the member's popups. */
+  async unregisterPushToken(data, uid) {
+    if (!uid) throw new FnError('unauthenticated', 'Please sign in again.');
+    const token = str(data.token);
+    if (!token) return { ok: true };
+    await adminDb().doc(`users/${uid}`).update({ pushTokens: FieldValue.arrayRemove(token) }).catch(() => undefined);
+    return { ok: true };
+  },
+
   /** The app asks this right after sign-in: admin accounts may only use the dashboard, not the app. */
   async accountRole(_data, uid) {
     if (!uid) throw new FnError('unauthenticated', 'Please sign in again.');
