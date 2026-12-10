@@ -81,13 +81,13 @@ function SideUpload({ title, value, onChange }: { title: string; value: SideFile
   const displaySize = value.file?.size ?? value.existing?.size ?? null;
 
   return (
-    <div>
+    <div className="min-w-0">
       <p className="text-[15.8px] font-semibold text-ink">
         {title} <span className="text-danger">*</span>
       </p>
       {hasSide(value) ? (
-        <div className="mt-[10px] flex items-center gap-[13px] rounded-control border border-dashed border-dash px-[29px] py-7">
-          <span className="grid size-[45px] place-items-center rounded-control bg-brand/10 text-brand">
+        <div className="mt-[10px] flex w-full min-w-0 items-center gap-[13px] rounded-control border border-dashed border-dash px-4 py-7 sm:px-[29px]">
+          <span className="grid size-[45px] shrink-0 place-items-center rounded-control bg-brand/10 text-brand">
             <Upload className="size-5" />
           </span>
           <div className="min-w-0 flex-1">
@@ -95,7 +95,7 @@ function SideUpload({ title, value, onChange }: { title: string; value: SideFile
             {displaySize != null ? <p className="text-[13.5px] text-muted">{fileSize(displaySize)}</p> : null}
             {value.existing && !value.file ? <p className="text-[13px] text-muted">Current file on record</p> : null}
           </div>
-          <button type="button" onClick={() => onChange(emptySide())} aria-label={`Remove ${title}`} className="text-ink hover:text-danger">
+          <button type="button" onClick={() => onChange(emptySide())} aria-label={`Remove ${title}`} className="shrink-0 text-ink hover:text-danger">
             <X className="size-5" />
           </button>
         </div>
@@ -189,6 +189,7 @@ export function UserForm(props: UserFormProps) {
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const busyRef = useRef(false);
   const [created, setCreated] = useState<{ uid: string; email: string; password: string } | null>(null);
   const [updated, setUpdated] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -259,6 +260,8 @@ export function UserForm(props: UserFormProps) {
       if (f && b && (doc.key === docKind || (!front.file && !back.file))) identityDocuments[doc.key] = { front: f, back: b };
     }
 
+    if (busyRef.current || created) return;
+    busyRef.current = true;
     setSaving(true);
     try {
       if (isEdit && user) {
@@ -301,6 +304,7 @@ export function UserForm(props: UserFormProps) {
       if (code === 'auth/email-already-in-use') setErrors((x) => ({ ...x, email: 'An account with this email already exists.' }));
       setFormError(authErrorMessage(err));
     } finally {
+      busyRef.current = false;
       setSaving(false);
     }
   };
@@ -326,8 +330,8 @@ export function UserForm(props: UserFormProps) {
         </div>
       </div>
 
-      <div className="grid gap-[27px] xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex flex-col gap-[27px]">
+      <div className="grid grid-cols-1 gap-[27px] xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="flex min-w-0 flex-col gap-[27px]">
           <Card pad="lg">
             <h2 className={ui.sectionTitleSm}>Contact Information</h2>
             <div className="mt-[27px] grid gap-[27px] md:grid-cols-2">
@@ -409,7 +413,7 @@ export function UserForm(props: UserFormProps) {
             <p className="mt-2 text-[13.5px] text-muted">Choose one document, then upload both the front and the back side.</p>
             {errors.docKind ? <p className="mt-2 text-[13px] text-danger">{errors.docKind}</p> : null}
             {docKind ? (
-              <div className="mt-[27px] grid gap-[26px] md:grid-cols-2">
+              <div className="mt-[27px] grid grid-cols-1 gap-[26px] md:grid-cols-2">
                 {(['front', 'back'] as const).map((side) => {
                   const errKey = side === 'front' ? 'docFront' : 'docBack';
                   const value = idDraft[docKind][side];
@@ -475,7 +479,7 @@ export function UserForm(props: UserFormProps) {
             >
               Cancel
             </Button>
-            <Button className="h-[51px] min-w-[162px] font-semibold" onClick={submit} loading={saving}>
+            <Button className="h-[51px] min-w-[162px] font-semibold" onClick={submit} loading={saving} disabled={!!created}>
               {isEdit ? 'Save changes' : 'Create User'}
             </Button>
           </div>
@@ -510,7 +514,7 @@ export function UserForm(props: UserFormProps) {
 
       <FormSuccessModal
         open={!!created}
-        onClose={() => setCreated(null)}
+        onClose={() => router.push('/users')}
         title="User created"
         description="Share these login details with the user so they can sign in to the app."
         footnote="The password is only shown here. Copy it before you close this window."

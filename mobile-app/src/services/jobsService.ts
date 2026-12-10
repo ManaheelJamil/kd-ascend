@@ -585,7 +585,10 @@ export async function applyToJob(job: Job, user: UserDoc, bookings: Booking[]): 
   });
 }
 
-/** Cancel my application. Within 24h of the shift a $50 penalty is added (server: applyCancelPenalty). */
+/**
+ * Cancel my application. The server does it (cancelMyBooking) and adds the $50 penalty when this
+ * is within 24 hours of the shift. Older servers without that function: cancel here as before.
+ */
 export async function cancelBooking(b: Booking): Promise<void> {
   if (b.app.status !== 'pending' && b.app.status !== 'approved')
     throw new JobActionError('This booking can’t be cancelled.');
@@ -593,13 +596,24 @@ export async function cancelBooking(b: Booking): Promise<void> {
     throw new JobActionError('This shift has already started, so it can’t be cancelled here.');
   if (!canCancelNow(b.job))
     throw new JobActionError('Cancellation closes 1 hour 30 minutes before the shift starts. Please contact the admin.');
+  try {
+    await callFunction('cancelMyBooking', { jobId: b.job.id, applicationId: b.app.id });
+    return;
+  } catch (e) {
+    const msg = String((e as { message?: unknown })?.message ?? '');
+    const code = String((e as { code?: unknown })?.code ?? '');
+    if (!/unknown function/i.test(msg)) {
+      if (code === 'unavailable' || code === 'deadline-exceeded')
+        throw new JobActionError('No connection to the server. Check your internet and try again.');
+      throw new JobActionError(msg || 'Couldn’t cancel this booking. Please try again.');
+    }
+  }
   await updateDoc(doc(db, 'jobs', b.job.id, 'applications', b.app.id), {
     status: 'cancelled',
     cancelledAt: new Date().toISOString(),
     cancelledAtServer: serverTimestamp(),
     statusUpdatedAt: serverTimestamp(),
   });
-  // The server applies the $50 penalty when this was within 24 hours of the shift (and sends a push).
   try {
     await callFunction('applyCancelPenalty', { jobId: b.job.id, applicationId: b.app.id });
   } catch (e) {

@@ -87,7 +87,18 @@ export async function isPhoneAvailable(phoneE164: string): Promise<boolean | nul
 /** Creates the Firebase account and its Firestore profile. Phone/email are verified next. */
 export async function register(email: string, phoneE164: string, password: string) {
   await setRememberMe(true);
-  const cred = await createUserWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
+  const mail = email.trim().toLowerCase();
+  let cred;
+  try {
+    cred = await createUserWithEmailAndPassword(auth, mail, password);
+  } catch (e) {
+    if (errorCode(e) !== 'auth/email-already-in-use') throw e;
+    // The admin may have deleted this member earlier while their login stayed behind: free the email
+    // (the server only does this when the login has no member profile) and try once more.
+    const freed = await callFunction<{ released?: boolean }>('releaseDeletedEmail', { email: mail }).catch(() => null);
+    if (!freed?.released) throw e;
+    cred = await createUserWithEmailAndPassword(auth, mail, password);
+  }
   await createUserDoc(cred.user.uid, cred.user.email ?? email.trim().toLowerCase(), phoneE164);
   return cred.user;
 }

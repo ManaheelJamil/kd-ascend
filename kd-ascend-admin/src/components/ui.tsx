@@ -161,7 +161,7 @@ export function ToolbarSearch({
   icon: React.ElementType;
 }) {
   return (
-    <div className={cn('relative w-full min-w-0 flex-1 sm:w-auto sm:min-w-[220px]', className)}>
+    <div className={cn('relative w-full min-w-0 shrink-0 basis-full sm:shrink sm:basis-0 sm:flex-1 sm:min-w-[220px]', className)}>
       <Icon className="pointer-events-none absolute top-1/2 left-[18px] size-5 -translate-y-1/2 text-muted" strokeWidth={1.8} />
       <input
         value={value}

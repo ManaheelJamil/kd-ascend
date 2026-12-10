@@ -214,7 +214,7 @@ export default function PaymentPage() {
       </div>
 
       <Card pad="default" className="flex flex-wrap items-center gap-[13.5px]">
-        <div className="relative w-full min-w-0 flex-1 sm:w-auto sm:min-w-[220px]">
+        <div className="relative w-full min-w-0 shrink-0 basis-full sm:shrink sm:basis-0 sm:flex-1 sm:min-w-[220px]">
           <Search className="pointer-events-none absolute top-1/2 left-[18px] size-5 -translate-y-1/2 text-muted" />
           <input
             value={q}

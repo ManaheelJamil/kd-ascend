@@ -63,7 +63,9 @@ export async function emailUser(
 }
 
 /** Push-only notices (no email): a newly published job to all approved members, or a payout paid. */
-async function pushOnly(body: Record<string, string>): Promise<{ pushed: number; skipped?: boolean; error?: string }> {
+async function pushOnly(
+  body: Record<string, string>,
+): Promise<{ pushed: number; members?: number; skipped?: boolean; error?: string }> {
   try {
     const user = auth.currentUser;
     if (!user) throw new Error('Sign in again.');
@@ -72,8 +74,8 @@ async function pushOnly(body: Record<string, string>): Promise<{ pushed: number;
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await user.getIdToken()}` },
       body: JSON.stringify(body),
     });
-    const json = (await res.json().catch(() => ({}))) as { pushed?: number; skipped?: boolean; error?: string };
-    return { pushed: json.pushed ?? 0, skipped: json.skipped, error: json.error ?? (res.ok ? undefined : `Error ${res.status}`) };
+    const json = (await res.json().catch(() => ({}))) as { pushed?: number; members?: number; skipped?: boolean; error?: string };
+    return { pushed: json.pushed ?? 0, members: json.members, skipped: json.skipped, error: json.error ?? (res.ok ? undefined : `Error ${res.status}`) };
   } catch (e) {
     return { pushed: 0, error: (e as Error).message || 'Network error.' };
   }
@@ -88,7 +90,16 @@ export async function pushNewJob(jobId: string) {
   const r = await pushOnly({ event: 'newJob', jobId });
   if (r.skipped) return;
   if (r.error) say(false, `New-job app notification not sent: ${r.error}`);
-  else say(true, r.pushed ? `New job sent to ${r.pushed} member phone${r.pushed === 1 ? '' : 's'}.` : 'New job posted (no member has app notifications on yet).');
+  else {
+    // Every approved member hears about a new job (slots only limit how many can be booked).
+    const people = typeof r.members === 'number' ? r.members : r.pushed;
+    say(
+      true,
+      people
+        ? `New job notification sent to ${people} approved member${people === 1 ? '' : 's'} with the app.`
+        : 'New job posted (no member has app notifications on yet).',
+    );
+  }
 }
 
 /** Payout / penalty status changed: tells the member's phone (once per status; the server checks). */
@@ -102,4 +113,17 @@ export async function pushEvent(body: Record<string, string>, what: string) {
   const r = await pushOnly(body);
   if (r.error) say(false, `${what} app notification not sent: ${r.error}`);
   else if (r.pushed) say(true, `${what}: app notification sent to ${r.pushed} phone${r.pushed === 1 ? '' : 's'}.`);
+}
+
+/** Deletes a member on the server: their profile and their login, so the email is free to sign up again. */
+export async function deleteUserAccount(uid: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sign in again.');
+  const res = await fetch('/api/admin/notify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await user.getIdToken()}` },
+    body: JSON.stringify({ event: 'deleteUser', uid }),
+  });
+  const json = (await res.json().catch(() => ({}))) as { deleted?: boolean; error?: string };
+  if (!res.ok || !json.deleted) throw new Error(json.error || `Couldn’t delete the user (error ${res.status}).`);
 }

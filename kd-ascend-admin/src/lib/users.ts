@@ -1,6 +1,5 @@
 import {
   collection,
-  deleteDoc,
   deleteField,
   doc,
   getDoc,
@@ -16,7 +15,7 @@ import { auth, db, getSecondaryAuth, storage } from './firebase';
 import { firestoreFileUrl, isFirestoreFile, saveFileToFirestore } from './fileStore';
 import { resubmitLabels } from './resubmit';
 import { ID_DOCS, SIDE_LABEL } from './types';
-import { emailUser, pushEvent, type EmailEvent } from './emailNotify';
+import { deleteUserAccount, emailUser, pushEvent, type EmailEvent } from './emailNotify';
 import type { AccountStatus, IdDocKind, IdDocSide, IdentityDocuments, Payout, PersonalInfo, StoredFile, UserDoc } from './types';
 
 const usersCol = collection(db, 'users');
@@ -85,8 +84,9 @@ export async function getUserPayoutMethodLabel(userUid: string): Promise<string>
   return payoutMethodLabel((snap.data() as UserDoc).payout);
 }
 
+/** Deletes the member's profile and their app login (so the email can be used to sign up again). */
 export async function deleteUser(uid: string): Promise<void> {
-  await deleteDoc(userRef(uid));
+  await deleteUserAccount(uid);
 }
 
 export const approveUser = async (uid: string) => {

@@ -236,7 +236,11 @@ export function useCancelFlow(onDone?: () => void) {
       setBooking(null);
       Alert.alert(
         'Couldn’t cancel',
-        e instanceof JobActionError ? e.message : 'Something went wrong. Please try again.',
+        e instanceof JobActionError
+          ? e.message
+          : (e as { code?: string }).code === 'firestore/permission-denied'
+            ? 'This booking can no longer be cancelled from the app. Please contact the admin.'
+            : 'Something went wrong. Please try again.',
       );
     } finally {
       setBusy(false);

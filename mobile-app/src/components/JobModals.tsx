@@ -9,8 +9,8 @@ import Text from './AppText';
 import AppModal from './AppModal';
 import { colors, fonts } from '../theme';
 import { CancellationPolicy, jobColors } from './JobParts';
+import { ArrowIcon } from './Icons';
 import {
-  IconArrowRightWhite,
   IllusCancelBooking,
   IllusSubmitted,
   ModalCalendar,
@@ -58,7 +58,9 @@ function ModalButton({
         <ActivityIndicator color={tone === 'outline' ? colors.dark : colors.white} />
       ) : (
         <View style={styles.btnRow}>
-          <Text style={[styles.btnText, tone === 'outline' && { color: colors.text }]}>{title}</Text>
+          <Text style={[styles.btnText, tone === 'outline' && { color: colors.text }]} allowFontScaling={false}>
+            {title}
+          </Text>
           {right}
         </View>
       )}
@@ -150,7 +152,7 @@ export function BookingSubmittedModal({ visible, onHome }: { visible: boolean; o
         </View>
       </View>
       <View style={{ width: 186, marginTop: 15 }}>
-        <ModalButton title="Go To Home" tone="orange" onPress={onHome} right={<IconArrowRightWhite />} flex={false} />
+        <ModalButton title="Go To Home" tone="orange" onPress={onHome} right={<ArrowIcon />} flex={false} />
       </View>
     </AppModal>
   );
@@ -207,8 +209,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 11 },
   btn: { height: 50, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
   btnOutline: { borderWidth: 1, borderColor: colors.dark, backgroundColor: colors.white },
-  btnRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  btnText: { fontFamily: fonts.semibold, fontSize: 16, color: colors.white },
+  btnRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  btnText: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22, includeFontPadding: false, color: colors.white },
   pending: {
     flexDirection: 'row',
     alignItems: 'flex-start',

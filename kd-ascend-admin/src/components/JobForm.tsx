@@ -203,6 +203,8 @@ export function JobForm(props: JobFormProps) {
   const [errors, setErrors] = useState<JobErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  /** Blocks a second tap while the first save is still running (no duplicate jobs). */
+  const busyRef = useRef(false);
   const [posted, setPosted] = useState<{ id: string; title: string; status: string } | null>(null);
   const [saved, setSaved] = useState(false);
   const [statusConfirm, setStatusConfirm] = useState<JobStatus | null>(null);
@@ -259,6 +261,8 @@ export function JobForm(props: JobFormProps) {
       return;
     }
 
+    if (busyRef.current || posted) return;
+    busyRef.current = true;
     setSaving(true);
     try {
       if (isEdit && job) {
@@ -271,6 +275,7 @@ export function JobForm(props: JobFormProps) {
     } catch (err) {
       setFormError((err as Error).message);
     } finally {
+      busyRef.current = false;
       setSaving(false);
     }
   };
@@ -303,7 +308,7 @@ export function JobForm(props: JobFormProps) {
         </div>
       </div>
 
-      <div className="grid gap-[27px] xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-1 gap-[27px] xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex flex-col gap-[27px]">
           <Card pad="lg">
             <h2 className={ui.sectionTitleSm}>Job Information</h2>
@@ -433,10 +438,10 @@ export function JobForm(props: JobFormProps) {
               </Button>
             ) : (
               <>
-                <Button variant="outline" className="h-[51px] min-w-[140px] font-semibold" onClick={() => save('draft')} loading={saving}>
+                <Button variant="outline" className="h-[51px] min-w-[140px] font-semibold" onClick={() => save('draft')} loading={saving} disabled={!!posted}>
                   Save as Draft
                 </Button>
-                <Button className="h-[51px] min-w-[140px] font-semibold" onClick={() => save('open')} loading={saving}>
+                <Button className="h-[51px] min-w-[140px] font-semibold" onClick={() => save('open')} loading={saving} disabled={!!posted}>
                   Post Job
                 </Button>
               </>
@@ -477,7 +482,7 @@ export function JobForm(props: JobFormProps) {
 
       <FormSuccessModal
         open={!!posted}
-        onClose={() => setPosted(null)}
+        onClose={() => router.push('/jobs')}
         title="Job posted"
         description="The job is on your jobs list and ready for staffing."
         details={
