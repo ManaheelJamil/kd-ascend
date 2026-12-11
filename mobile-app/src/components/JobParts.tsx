@@ -412,7 +412,9 @@ export function CorporateCard({ job, subtitle, badge }: { job: Job; subtitle?: '
 }
 
 /** Three tiles (icon on top): Date · Time · Rate / Earnings (Figma 194:981). */
-export function InfoTiles({ items }: { items: { icon: React.ReactNode; label: string; value: string }[] }) {
+export type TileItem = { icon: React.ReactNode; label: string; value: string; /** Smaller second line, e.g. "$20/hour". */ sub?: string };
+
+export function InfoTiles({ items }: { items: TileItem[] }) {
   return (
     <View style={styles.tiles}>
       {items.map((it, i) => (
@@ -420,7 +422,14 @@ export function InfoTiles({ items }: { items: { icon: React.ReactNode; label: st
           {it.icon}
           <View style={styles.tileTextBox}>
             <Text style={styles.tileLabel}>{it.label}</Text>
-            <Text style={styles.tileValue}>{it.value}</Text>
+            <Text style={styles.tileValue} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>
+              {it.value}
+            </Text>
+            {it.sub ? (
+              <Text style={styles.tileSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                {it.sub}
+              </Text>
+            ) : null}
           </View>
         </View>
       ))}
@@ -429,7 +438,7 @@ export function InfoTiles({ items }: { items: { icon: React.ReactNode; label: st
 }
 
 /** 2 × 2 tiles with the icon on the right (Figma "Final Schedule & Earnings" 249:248). */
-export function InfoGrid({ items }: { items: { icon: React.ReactNode; label: string; value: string }[] }) {
+export function InfoGrid({ items }: { items: TileItem[] }) {
   const rows = [items.slice(0, 2), items.slice(2, 4)];
   return (
     <View style={{ gap: 18 }}>
@@ -440,6 +449,7 @@ export function InfoGrid({ items }: { items: { icon: React.ReactNode; label: str
               <View style={{ flex: 1 }}>
                 <Text style={styles.tileLabel}>{it.label}</Text>
                 <Text style={styles.tileValue}>{it.value}</Text>
+                {it.sub ? <Text style={[styles.tileSub, { textAlign: 'left' }]}>{it.sub}</Text> : null}
               </View>
               {it.icon}
             </View>
@@ -673,8 +683,9 @@ const styles = StyleSheet.create({
   corpCardRole: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 22, letterSpacing: T2, color: colors.grey },
   sectionTitle: { fontFamily: fonts.bold, fontSize: 20, lineHeight: 24.68, letterSpacing: T2, color: colors.text },
   tiles: { flexDirection: 'row', gap: 13 },
-  tile: { height: 122, backgroundColor: colors.greyBg, borderRadius: 16, alignItems: 'center', paddingTop: 16 },
-  tileTextBox: { position: 'absolute', top: 66, left: 2, right: 2, alignItems: 'center' },
+  tile: { minHeight: 122, backgroundColor: colors.greyBg, borderRadius: 16, alignItems: 'center', paddingTop: 16, paddingBottom: 12, paddingHorizontal: 4 },
+  tileTextBox: { marginTop: 18, alignSelf: 'stretch', alignItems: 'center' },
+  tileSub: { fontFamily: fonts.medium, fontSize: 11, lineHeight: 16, color: colors.grey, textAlign: 'center' },
   tileLabel: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 21.65, letterSpacing: T, color: colors.grey, textAlign: 'center' },
   tileValue: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 21.65, letterSpacing: -0.4, color: colors.text, textAlign: 'center' },
   gridRow: { flexDirection: 'row', gap: 13 },

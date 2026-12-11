@@ -130,11 +130,8 @@ export default function BookingDetailScreen({ navigation, route }: ScreenProps<'
                 {
                   icon: <TileDollar />,
                   label: 'Earnings',
-                  value: payout
-                    ? `${money(payout.amount)} (${money(payout.hourlyRate)}/hour)`
-                    : earn != null
-                      ? `${money(earn)} (${rateText})`
-                      : rateText,
+                  value: payout ? money(payout.amount) : earn != null ? money(earn) : rateText,
+                  sub: payout ? `${money(payout.hourlyRate)}/hour` : earn != null ? rateText : undefined,
                 },
                 { icon: <TileDollar />, label: 'Bonus', value: money(payout?.bonus ?? 0) },
               ]}
@@ -154,7 +151,12 @@ export default function BookingDetailScreen({ navigation, route }: ScreenProps<'
               items={[
                 { icon: <TileCalendar />, label: 'Date', value: shortDate(job.eventDate) },
                 { icon: <TileClock />, label: 'Time', value: timeLabel(job.eventTime) },
-                { icon: <TileDollar />, label: 'Earnings', value: earn != null ? `${money(earn)} (${rateText})` : rateText },
+                {
+                  icon: <TileDollar />,
+                  label: 'Earnings',
+                  value: earn != null ? money(earn) : rateText,
+                  sub: earn != null ? rateText : undefined,
+                },
               ]}
             />
           </View>
