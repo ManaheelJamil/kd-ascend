@@ -263,7 +263,7 @@ export function useCancelFlow(onDone?: () => void) {
       Alert.alert(
         'Booking cancelled',
         isLateCancel(booking.job)
-          ? 'Your booking has been cancelled. As it was within 24 hours of the shift, a $50 penalty applies.'
+          ? 'Your booking has been cancelled. As it was within 24 hours of the shift, a $50 penalty has been deducted.'
           : 'Your booking has been cancelled.',
       );
       onDone?.();

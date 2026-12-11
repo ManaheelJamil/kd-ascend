@@ -163,7 +163,9 @@ export const bookingHandlers: Record<string, Handler> = {
         bonus: 0,
         deduction: 0,
         amount: LATE_CANCEL_PENALTY,
-        status: 'pending',
+        // Deducted straight away (the admin can still mark it Failed to waive it).
+        status: 'completed',
+        completedAt: FieldValue.serverTimestamp(),
         note: 'Late cancellation (within 24 hours of shift start).',
         lastUpdate: ymdIn(Date.now(), tz),
         txnId: `TXN${next}`,
@@ -171,15 +173,15 @@ export const bookingHandlers: Record<string, Handler> = {
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
         updatedBy: 'system',
-        pushedStatus: 'pending',
+        pushedStatus: 'completed',
       });
       return true;
     });
 
     if (created) {
       await pushToUser(uid, {
-        title: 'Late-cancellation penalty',
-        body: `A $${LATE_CANCEL_PENALTY.toFixed(2)} penalty was added${job.jobId ? ` for ${str(job.jobId)}` : ''} because you cancelled less than 24 hours before the shift. It will be deducted once the admin confirms it.`,
+        title: 'Penalty deducted',
+        body: `A $${LATE_CANCEL_PENALTY.toFixed(2)} penalty${job.jobId ? ` for ${str(job.jobId)}` : ''} has been deducted because you cancelled less than 24 hours before the shift.`,
         data: { type: 'payment' },
       }).catch(() => 0);
     }

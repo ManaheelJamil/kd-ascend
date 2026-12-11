@@ -173,7 +173,9 @@ export default function BookingDetailScreen({ navigation, route }: ScreenProps<'
         ) : state === 'cancelled' ? (
           <Text style={[styles.info, { color: colors.error }]}>
             You cancelled this booking.
-            {penalty ? ` A late-cancellation penalty of ${money(penalty.amount)} applies.` : ''}
+            {penalty
+              ? ` A late-cancellation penalty of ${money(penalty.amount)} ${penalty.status === 'completed' ? 'has been deducted' : 'applies'}.`
+              : ''}
           </Text>
         ) : null}
 
