@@ -43,17 +43,49 @@ export function useOpenJobs(uid: string | undefined) {
 }
 
 /** My bookings (applications + their jobs), live. */
+/**
+ * Bookings cancelled in this session, until the live list shows them as cancelled. The cancel is
+ * done on the server, so without this the Cancel Booking button could stay for a moment after it.
+ */
+const cancelledNow = new Set<string>();
+const cancelListeners = new Set<() => void>();
+function markCancelled(jobId: string) {
+  cancelledNow.add(jobId);
+  cancelListeners.forEach((fn) => fn());
+}
+function withLocalCancels(list: Booking[]): Booking[] {
+  if (!cancelledNow.size) return list;
+  return list.map((b) => {
+    if (!cancelledNow.has(b.job.id)) return b;
+    if (b.app.status === 'cancelled') {
+      cancelledNow.delete(b.job.id); // the server copy has caught up
+      return b;
+    }
+    return b.app.status === 'pending' || b.app.status === 'approved'
+      ? { ...b, app: { ...b.app, status: 'cancelled', cancelledAt: b.app.cancelledAt ?? new Date().toISOString() } }
+      : b;
+  });
+}
+
 export function useMyBookings(uid: string | undefined) {
-  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [raw, setRaw] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [cancelTick, setCancelTick] = useState(0);
+  useEffect(() => {
+    const fn = () => setCancelTick((t) => t + 1);
+    cancelListeners.add(fn);
+    return () => {
+      cancelListeners.delete(fn);
+    };
+  }, []);
   useEffect(() => {
     if (!uid) return;
     setLoading(true);
     return subscribeMyBookings(
       uid,
       (b) => {
-        setBookings(b);
+        setRaw(b);
         setLoading(false);
         setError(null);
       },
@@ -63,6 +95,8 @@ export function useMyBookings(uid: string | undefined) {
       },
     );
   }, [uid]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const bookings = useMemo(() => withLocalCancels(raw), [raw, cancelTick]);
   return { bookings, loading, error };
 }
 
@@ -224,6 +258,7 @@ export function useCancelFlow(onDone?: () => void) {
     setBusy(true);
     try {
       await cancelBooking(booking);
+      markCancelled(booking.job.id); // hide Cancel Booking straight away
       setBooking(null);
       Alert.alert(
         'Booking cancelled',
