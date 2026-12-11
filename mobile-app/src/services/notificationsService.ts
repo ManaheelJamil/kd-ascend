@@ -119,7 +119,7 @@ export function buildNotifications(
         kind: 'error',
         category: 'booking',
         title: 'Booking cancelled',
-        body: `Your booking for ${shiftText(b)}, is cancelled.${late ? ' A $50 late-cancellation penalty applies.' : ''}`,
+        body: `Your booking for ${shiftText(b)}, is cancelled.${late ? ' A $50 late-cancellation penalty has been deducted.' : ''}`,
         at: Math.max(changed || (b.app.cancelledAt ? Date.parse(b.app.cancelledAt) : 0), base + 1),
         jobId: b.job.id,
         target: 'booking',

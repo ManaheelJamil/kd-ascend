@@ -238,6 +238,7 @@ async function insertPayment(input: PaymentInput, status: PaymentStatus, applica
         ...computeFields(input, status),
         txnId: `TXN${next}`,
         applicationId,
+        ...(status === 'completed' ? { completedAt: serverTimestamp() } : {}),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
         updatedBy: 'system',
@@ -276,7 +277,7 @@ export function isLateJobCancellation(job: Job, cancelledAtIso: string): boolean
   return start - cancelled < LATE_CANCEL_MS;
 }
 
-/** Creates a draft $50 penalty when cancel was within 24h of shift start; independent of job status. */
+/** Creates the $50 penalty (already deducted) when cancel was within 24h of shift start; independent of job status. */
 export async function ensureLateCancelPenalty(job: Job, app: JobApplication): Promise<string | null> {
   if (app.status !== 'cancelled' || !app.cancelledAt) return null;
   if (!isLateJobCancellation(job, app.cancelledAt)) return null;
@@ -297,7 +298,9 @@ export async function ensureLateCancelPenalty(job: Job, app: JobApplication): Pr
     deduction: 0,
     note: 'Late cancellation (within 24 hours of shift start).',
   };
-  return insertPayment(input, 'draft', app.id);
+  const id = await insertPayment(input, 'completed', app.id);
+  if (id) void pushPaymentCompleted(id);
+  return id;
 }
 
 /** Ensures penalty rows exist for all qualifying cancellations (e.g. on payment list load). */
