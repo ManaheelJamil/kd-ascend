@@ -5,7 +5,6 @@
  */
 
 import {
-  addDoc,
   collection,
   deleteDoc,
   doc,
@@ -143,23 +142,6 @@ export function subscribeJob(id: string, onData: (job: Job | null) => void, onEr
   return jobsStore.subscribe((list) => onData(list.find((j) => j.id === id) ?? null), onError);
 }
 
-/** JOB-1001, JOB-1002 … from counters/jobs (numbers are never reused). */
-async function nextJobLabel(): Promise<string> {
-  const counter = doc(db, 'counters', 'jobs');
-  const n = await runTransaction(db, async (tx) => {
-    const snap = await tx.get(counter);
-    let last = (snap.data()?.last as number | undefined) ?? 1000;
-    // Never hand out a number that is already in use (e.g. jobs created before the counter).
-    for (const j of jobsStore.get()) {
-      const used = Number.parseInt(j.jobId.replace(/\D/g, ''), 10);
-      if (Number.isFinite(used) && used > last) last = used;
-    }
-    tx.set(counter, { last: last + 1 }, { merge: true });
-    return last + 1;
-  });
-  return `JOB-${n}`;
-}
-
 const cleanInput = (input: JobInput): JobInput => ({
   ...input,
   title: input.title.trim(),
@@ -191,22 +173,35 @@ export async function syncCorporateJobCounts(corporateId: string): Promise<void>
 }
 
 export async function createJob(input: JobInput, status: JobStatus): Promise<string> {
-  const jobId = await nextJobLabel();
-  const res = await addDoc(
-    jobsCol,
-    withoutUndefined({
-      ...cleanInput(input),
-      jobId,
-      status,
-      postedOn: todayIso(),
-      createdBy: adminId(),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    }),
-  );
+  // One round trip: the JOB-#### number and the job itself are saved in the same transaction
+  // (it used to be a transaction for the number, then a second save for the job).
+  const ref = doc(jobsCol);
+  const counter = doc(db, 'counters', 'jobs');
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(counter);
+    let last = (snap.data()?.last as number | undefined) ?? 1000;
+    // Never hand out a number that is already in use (e.g. jobs created before the counter).
+    for (const j of jobsStore.get()) {
+      const used = Number.parseInt(j.jobId.replace(/\D/g, ''), 10);
+      if (Number.isFinite(used) && used > last) last = used;
+    }
+    tx.set(counter, { last: last + 1 }, { merge: true });
+    tx.set(
+      ref,
+      withoutUndefined({
+        ...cleanInput(input),
+        jobId: `JOB-${last + 1}`,
+        status,
+        postedOn: todayIso(),
+        createdBy: adminId(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  });
   void syncCorporateJobCounts(input.corporateId);
-  if (status === 'open') void pushNewJob(res.id);
-  return res.id;
+  if (status === 'open') void pushNewJob(ref.id);
+  return ref.id;
 }
 
 export type JobStatusUpdateResult = { createdPayouts: number };
