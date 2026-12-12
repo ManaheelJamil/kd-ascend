@@ -1,5 +1,6 @@
 import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { notifyInputFocus } from './keyboardAware';
 import Text, { MAX_FONT_SCALE } from './AppText';
 import { colors, fonts } from '../theme';
 
@@ -48,7 +49,10 @@ const OtpInput = forwardRef<OtpInputHandle, Props>(function OtpInput(
         ref={inputRef}
         value={value}
         onChangeText={handleChange}
-        onFocus={() => setFocused(true)}
+        onFocus={() => {
+          setFocused(true);
+          notifyInputFocus();
+        }}
         onBlur={() => setFocused(false)}
         keyboardType="number-pad"
         textContentType="oneTimeCode"

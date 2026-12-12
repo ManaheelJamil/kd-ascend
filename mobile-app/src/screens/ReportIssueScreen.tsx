@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, StyleSheet, TextInput, View } from 'react-native';
+import { notifyInputFocus } from '../components/keyboardAware';
 import Text, { MAX_FONT_SCALE } from '../components/AppText';
 import AccountLayout from '../components/AccountLayout';
 import TextField from '../components/TextField';
@@ -84,7 +85,10 @@ export default function ReportIssueScreen({ navigation }: ScreenProps<'ReportIss
             multiline
             textAlignVertical="top"
             maxFontSizeMultiplier={MAX_FONT_SCALE}
-            onFocus={() => setFocused(true)}
+            onFocus={() => {
+              setFocused(true);
+              notifyInputFocus();
+            }}
             onBlur={() => setFocused(false)}
             selectionColor={colors.main}
             accessibilityLabel="Describe the issue"
