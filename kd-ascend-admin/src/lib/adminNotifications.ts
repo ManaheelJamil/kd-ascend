@@ -3,13 +3,15 @@ import { displayName } from './format';
 import type { UserDoc } from './types';
 
 /**
- * Admin bell notifications, worked out live from the `users` collection:
+ * Admin bell notifications, worked out live from the `users` collection. It is a history: items stay
+ * after they are read or the user is approved, so the admin can track what happened.
  * - a user added by an admin (Add User page)
- * - a user who signed up in the app and is waiting for approval
+ * - a user who signed up in the app (shows whether they are still waiting or already handled)
  * - a rejected / blocked user who resubmitted their profile
+ * - a user approved, rejected or blocked (with who did it)
  * "Read" is remembered per admin in this browser.
  */
-export type AdminNotificationKind = 'added' | 'pending' | 'resubmitted';
+export type AdminNotificationKind = 'added' | 'pending' | 'signup' | 'resubmitted' | 'approved' | 'rejected' | 'blocked';
 
 export type AdminNotification = {
   id: string;
@@ -18,11 +20,13 @@ export type AdminNotification = {
   body: string;
   href: string;
   at: number;
+  /** The user's status right now, for history items (e.g. a sign-up that has since been approved). */
+  badge?: 'Pending' | 'Approved' | 'Rejected' | 'Blocked';
 };
 
 const DAY = 24 * 60 * 60 * 1000;
-const MAX_AGE = 30 * DAY;
-const MAX_ITEMS = 30;
+const MAX_AGE = 90 * DAY;
+const MAX_ITEMS = 150;
 
 /** A serverTimestamp() that has not come back from the server yet is null: treat it as "now". */
 function ms(t: Timestamp | null | undefined, pendingIsNow: boolean, now: number): number | null {
@@ -30,11 +34,20 @@ function ms(t: Timestamp | null | undefined, pendingIsNow: boolean, now: number)
   return pendingIsNow && t === null ? now : null;
 }
 
+function badgeOf(u: UserDoc): AdminNotification['badge'] {
+  if (u.status === 'approved') return 'Approved';
+  if (u.status === 'rejected') return 'Rejected';
+  if (u.status === 'blacklisted') return 'Blocked';
+  return 'Pending';
+}
+
 export function buildAdminNotifications(users: UserDoc[], now = Date.now()): AdminNotification[] {
   const out: AdminNotification[] = [];
   for (const u of users) {
     const name = displayName(u);
     const href = `/users/${u.uid}`;
+    const badge = badgeOf(u);
+    const waiting = u.status === 'under_review';
 
     if (u.createdBy === 'admin') {
       const at = ms(u.createdAt, true, now);
@@ -48,34 +61,76 @@ export function buildAdminNotifications(users: UserDoc[], now = Date.now()): Adm
           at,
         });
       }
+    } else {
+      // Signed up in the app. Stays in the list after the admin approves / rejects them.
+      const at = ms(u.submittedAt, true, now) ?? ms(u.createdAt, false, now) ?? (waiting ? ms(u.updatedAt, false, now) : null);
+      if (at != null) {
+        out.push({
+          id: `signup:${u.uid}:${at}`,
+          kind: waiting && !u.resubmittedFrom ? 'pending' : 'signup',
+          title: waiting && !u.resubmittedFrom ? 'Waiting for approval' : 'New sign-up',
+          body:
+            waiting && !u.resubmittedFrom
+              ? `${name} submitted their profile and is waiting for approval.`
+              : `${name} signed up in the app and submitted their profile.`,
+          href,
+          at,
+          badge,
+        });
+      }
     }
 
-    if (u.status === 'under_review') {
-      if (u.resubmittedFrom) {
-        const at = ms(u.resubmittedAt, true, now) ?? ms(u.updatedAt, false, now);
-        if (at != null) {
-          out.push({
-            id: `resubmitted:${u.uid}:${at}`,
-            kind: 'resubmitted',
-            title: 'Profile resubmitted',
-            body: `${name} updated their profile after being ${u.resubmittedFrom === 'blacklisted' ? 'blocked' : 'rejected'} and is waiting for approval.`,
-            href,
-            at,
-          });
-        }
-      } else {
-        const at = ms(u.submittedAt, true, now) ?? ms(u.updatedAt, false, now) ?? ms(u.createdAt, false, now);
-        if (at != null) {
-          out.push({
-            id: `pending:${u.uid}:${at}`,
-            kind: 'pending',
-            title: 'Waiting for approval',
-            body: `${name} submitted their profile and is waiting for approval.`,
-            href,
-            at,
-          });
-        }
+    if (u.resubmittedFrom || u.resubmittedAt) {
+      const at = ms(u.resubmittedAt, true, now) ?? (waiting ? ms(u.updatedAt, false, now) : null);
+      if (at != null) {
+        out.push({
+          id: `resubmitted:${u.uid}:${at}`,
+          kind: 'resubmitted',
+          title: 'Profile resubmitted',
+          body: `${name} updated their profile${u.resubmittedFrom ? ` after being ${u.resubmittedFrom === 'blacklisted' ? 'blocked' : 'rejected'}` : ''}${waiting ? ' and is waiting for approval' : ''}.`,
+          href,
+          at,
+          badge,
+        });
       }
+    }
+
+    // Admin decisions (the latest of each kind is kept on the user).
+    const approvedAt = u.createdBy === 'admin' ? null : ms(u.approvedAt, false, now);
+    if (approvedAt != null) {
+      out.push({
+        id: `approved:${u.uid}:${approvedAt}`,
+        kind: 'approved',
+        title: 'User approved',
+        body: `${name} was approved${u.approvedBy ? ` by ${u.approvedBy}` : ''}.`,
+        href,
+        at: approvedAt,
+        badge,
+      });
+    }
+    const rejectedAt = ms(u.rejectedAt, false, now);
+    if (rejectedAt != null) {
+      out.push({
+        id: `rejected:${u.uid}:${rejectedAt}`,
+        kind: 'rejected',
+        title: 'User rejected',
+        body: `${name} was rejected${u.rejectedBy ? ` by ${u.rejectedBy}` : ''}.`,
+        href,
+        at: rejectedAt,
+        badge,
+      });
+    }
+    const blockedAt = ms(u.blacklistedAt, false, now);
+    if (blockedAt != null) {
+      out.push({
+        id: `blocked:${u.uid}:${blockedAt}`,
+        kind: 'blocked',
+        title: 'User blocked',
+        body: `${name} was blacklisted${u.blacklistedBy ? ` by ${u.blacklistedBy}` : ''}.`,
+        href,
+        at: blockedAt,
+        badge,
+      });
     }
   }
   return out

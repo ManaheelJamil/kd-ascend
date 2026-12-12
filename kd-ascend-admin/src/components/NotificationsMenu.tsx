@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Bell, Clock, RotateCcw, UserPlus } from 'lucide-react';
+import { Ban, Bell, CircleCheck, CircleX, Clock, RotateCcw, UserPlus, UserRound } from 'lucide-react';
 import { useAdminAuth } from '@/context/AdminAuth';
 import { useUsersData } from '@/context/UsersData';
 import {
@@ -10,6 +10,7 @@ import {
   loadSeenAt,
   saveSeenAt,
   timeAgo,
+  type AdminNotification,
   type AdminNotificationKind,
 } from '@/lib/adminNotifications';
 import { cn } from './ui';
@@ -18,9 +19,22 @@ const ICON: Record<AdminNotificationKind, { icon: typeof Bell; tone: string }> =
   added: { icon: UserPlus, tone: 'bg-success/10 text-success' },
   pending: { icon: Clock, tone: 'bg-brand/10 text-brand' },
   resubmitted: { icon: RotateCcw, tone: 'bg-amber-500/10 text-amber-600' },
+  signup: { icon: UserRound, tone: 'bg-brand/10 text-brand' },
+  approved: { icon: CircleCheck, tone: 'bg-success/10 text-success' },
+  rejected: { icon: CircleX, tone: 'bg-danger/10 text-danger' },
+  blocked: { icon: Ban, tone: 'bg-ink/10 text-ink' },
 };
 
-/** Header bell: a live list of user events (added by an admin, waiting for approval, resubmitted). */
+const BADGE: Record<NonNullable<AdminNotification['badge']>, string> = {
+  Pending: 'bg-brand/10 text-brand',
+  Approved: 'bg-success/10 text-success',
+  Rejected: 'bg-danger/10 text-danger',
+  Blocked: 'bg-ink/10 text-ink',
+};
+
+type Tab = 'all' | 'pending';
+
+/** Header bell: history of user events (sign-ups, added, resubmitted, approved, rejected, blocked). Read items stay. */
 export function NotificationsMenu() {
   const { admin } = useAdminAuth();
   const { users, counts } = useUsersData();
@@ -30,6 +44,7 @@ export function NotificationsMenu() {
   // Items newer than this stay highlighted while the panel is open, even after they are marked read.
   const [highlightAfter, setHighlightAfter] = useState(0);
   const [now, setNow] = useState(() => Date.now());
+  const [tab, setTab] = useState<Tab>('all');
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => setSeenAt(loadSeenAt(adminKey)), [adminKey]);
@@ -42,6 +57,7 @@ export function NotificationsMenu() {
 
   const items = useMemo(() => buildAdminNotifications(users, now), [users, now]);
   const unread = items.filter((n) => n.at > seenAt).length;
+  const shown = tab === 'pending' ? items.filter((n) => n.badge === 'Pending' && (n.kind === 'pending' || n.kind === 'resubmitted')) : items;
 
   const markRead = () => {
     const latest = Math.max(Date.now(), ...items.map((n) => n.at));
@@ -105,9 +121,25 @@ export function NotificationsMenu() {
             ) : null}
           </div>
 
-          {items.length ? (
+          <div className="flex gap-2 border-b border-line px-5 py-2.5">
+            {(['all', 'pending'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTab(t)}
+                className={cn(
+                  'rounded-full px-3 py-1 text-[13px] font-semibold',
+                  tab === t ? 'bg-ink text-white' : 'bg-page text-muted hover:text-ink',
+                )}
+              >
+                {t === 'all' ? 'All' : 'Pending approval'}
+              </button>
+            ))}
+          </div>
+
+          {shown.length ? (
             <ul className="max-h-[420px] overflow-y-auto">
-              {items.map((n) => {
+              {shown.map((n) => {
                 const { icon: Icon, tone } = ICON[n.kind];
                 return (
                   <li key={n.id}>
@@ -126,6 +158,11 @@ export function NotificationsMenu() {
                         <span className="flex items-center gap-2">
                           <span className="text-[14.5px] font-semibold text-ink">{n.title}</span>
                           {n.at > highlightAfter ? <span className="size-2 rounded-full bg-brand" aria-label="New" /> : null}
+                          {n.badge ? (
+                            <span className={cn('ml-auto shrink-0 rounded-full px-2 py-0.5 text-[11.5px] font-semibold', BADGE[n.badge])}>
+                              {n.badge}
+                            </span>
+                          ) : null}
                         </span>
                         <span className="mt-0.5 block text-[13.5px] leading-snug text-muted">{n.body}</span>
                         <span className="mt-1 block text-[12.5px] text-muted/80">{timeAgo(n.at, now)}</span>
@@ -136,7 +173,9 @@ export function NotificationsMenu() {
               })}
             </ul>
           ) : (
-            <p className="px-5 py-10 text-center text-[14.5px] text-muted">No notifications in the last 30 days.</p>
+            <p className="px-5 py-10 text-center text-[14.5px] text-muted">
+              {tab === 'pending' ? 'No one is waiting for approval.' : 'No notifications in the last 90 days.'}
+            </p>
           )}
 
           <Link
