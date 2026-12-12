@@ -165,13 +165,14 @@ const activeStatuses: ApplicationStatus[] = ['pending', 'approved'];
 export function findApplicationTimeConflict(
   userUid: string,
   targetJob: Job,
+  statuses: ApplicationStatus[] = activeStatuses,
 ): { jobId: string; title: string; jobIdLabel: string } | null {
   if (!userUid) return null;
   for (const other of getAllJobs()) {
     if (other.id === targetJob.id) continue;
     if (other.status === 'cancelled') continue;
     if (!eventSlotOverlaps(targetJob.eventDate, targetJob.eventTime, other.eventDate, other.eventTime)) continue;
-    const hit = getJobApplications(other.id).find((a) => a.userUid === userUid && activeStatuses.includes(a.status));
+    const hit = getJobApplications(other.id).find((a) => a.userUid === userUid && statuses.includes(a.status));
     if (hit) return { jobId: other.id, title: other.title, jobIdLabel: other.jobId };
   }
   return null;
@@ -248,6 +249,16 @@ export async function setApplicationStatus(
   status: ApplicationStatus,
 ): Promise<void> {
   const before = getJobApplications(jobId).find((a) => a.id === applicationId);
+  // Can't confirm someone who is already confirmed for a job at a clashing time.
+  if (status === 'approved' && before?.status !== 'approved' && before?.userUid) {
+    const job = getAllJobs().find((j) => j.id === jobId);
+    const clash = job ? findApplicationTimeConflict(before.userUid, job, ['approved']) : null;
+    if (clash) {
+      throw new Error(
+        `${before.name || 'This member'} is already confirmed for ${clash.title} (${clash.jobIdLabel}) at a clashing time. Jobs can't overlap and need at least 1 hour between them.`,
+      );
+    }
+  }
   await updateDoc(appRef(jobId, applicationId), {
     status,
     statusUpdatedAt: serverTimestamp(),
