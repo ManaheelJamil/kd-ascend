@@ -91,15 +91,17 @@ export const bookingHandlers: Record<string, Handler> = {
     const mineQuery = db.collectionGroup('applications').where('userUid', '==', uid);
     const tz = jobTimeZone();
 
+    try {
     await db.runTransaction(async (tx) => {
-      // Reading + writing this doc makes a member's applications run one after another.
-      const [lock, userSnap, jobSnap, existing, mine] = await Promise.all([
+      // Reading + writing this doc makes a member's applications run one after another
+      // (a second apply at the same moment retries and then sees the first one).
+      const [lock, userSnap, jobSnap, existing] = await Promise.all([
         tx.get(lockRef),
         tx.get(userRef),
         tx.get(jobRef),
         tx.get(appRef),
-        tx.get(mineQuery),
       ]);
+      const mine = await mineQuery.get();
       void lock;
       const user = userSnap.data();
       if (!user) throw new FnError('failed-precondition', 'We couldn’t find your profile.');
@@ -168,6 +170,11 @@ export const bookingHandlers: Record<string, Handler> = {
         addedBy: 'app',
       });
     });
+    } catch (e) {
+      if (e instanceof FnError) throw e;
+      console.error('[applyForJob]', e);
+      throw new FnError('internal', `Couldn’t apply right now (${(e as Error).message || 'server error'}). Please try again.`);
+    }
     return { applied: true };
   },
 
