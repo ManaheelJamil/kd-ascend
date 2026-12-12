@@ -170,10 +170,9 @@ service cloud.firestore {
         allow read, write: if isAdmin();
         allow get: if request.auth != null && resource.data.userUid == request.auth.uid;
 
-        // Members apply through the server (applyForJob), which checks time clashes against all of
-        // their bookings. Publish this once everyone has the new app; older apps save directly.
-        allow create: if false
-          && request.auth != null
+        // New app versions apply through the server (applyForJob), which also checks time clashes;
+        // older app versions still save here directly.
+        allow create: if request.auth != null
           && applicationId == request.auth.uid
           && request.resource.data.userUid == request.auth.uid
           && request.resource.data.jobId == jobId
