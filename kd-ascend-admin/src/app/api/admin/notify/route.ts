@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { adminAuth, adminDb, ConfigError } from '@/server/admin';
 import { sendUserEmail } from '@/server/otp';
 import { deleteMemberAccount } from '@/server/accounts';
-import { pushToApprovedMembers, pushToUser, pushToUsers, type PushMessage } from '@/server/push';
+import { pushToApprovedMembers, pushToUser, pushToUsers, testPushToUser, type PushMessage } from '@/server/push';
 import { runShiftReminders } from '@/server/reminders';
 import { FieldValue } from 'firebase-admin/firestore';
 import type { TemplateName } from '@/server/emailTemplates';
@@ -244,6 +244,16 @@ export async function POST(req: Request) {
     if (event === 'jobChanged') return NextResponse.json(await pushJobMembers(str(body.jobId), 'changed'));
     if (event === 'bookingAdded') return NextResponse.json(await pushBookingAdded(str(body.jobId), str(body.applicationId)));
     if (event === 'documentStatus') return NextResponse.json(await pushDocument(str(body.uid), str(body.status), str(body.label)));
+    // Admin "Send test notification" on a user's page: reports phones and delivery results.
+    if (event === 'testPush') {
+      const target = str(body.uid);
+      if (!target) return NextResponse.json({ error: 'Missing user.' }, { status: 400 });
+      try {
+        return NextResponse.json(await testPushToUser(target));
+      } catch (e) {
+        return NextResponse.json({ error: (e as Error).message }, { status: 502 });
+      }
+    }
     // Delete a member: profile + login, so their email can sign up again.
     if (event === 'deleteUser') {
       const target = str(body.uid);

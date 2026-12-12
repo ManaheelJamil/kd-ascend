@@ -104,3 +104,64 @@ export async function pushToApprovedMembers(msg: PushMessage): Promise<{ phones:
   const phones = await sendToTokens(owners, msg, reached);
   return { phones, members: reached.size };
 }
+
+/**
+ * Admin "Send test notification": sends to every phone saved on the member and also checks Expo's
+ * delivery receipts, so problems after Expo accepts the message (e.g. wrong FCM key) are reported.
+ */
+export async function testPushToUser(uid: string): Promise<{
+  phones: number;
+  results: { phone: string; accepted: boolean; delivered: boolean | null; error?: string }[];
+}> {
+  const snap = await adminDb().doc(`users/${uid}`).get();
+  const tokens = (Array.isArray(snap.data()?.pushTokens) ? (snap.data()!.pushTokens as unknown[]) : []).filter(isExpoToken);
+  if (!tokens.length) return { phones: 0, results: [] };
+  const headers = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+    ...(process.env.EXPO_ACCESS_TOKEN ? { Authorization: `Bearer ${process.env.EXPO_ACCESS_TOKEN}` } : {}),
+  };
+  const res = await fetch(EXPO_URL, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(
+      tokens.map((to) => ({
+        to,
+        title: 'Test notification',
+        body: 'If you can see this, notifications are working on this phone. ✅',
+        data: { type: 'test' },
+        sound: 'default',
+        priority: 'high',
+        channelId: 'default',
+      })),
+    ),
+  });
+  const json = (await res.json().catch(() => ({}))) as { data?: ExpoTicket[]; errors?: { message: string }[] };
+  if (!res.ok || !Array.isArray(json.data)) throw new Error(json.errors?.[0]?.message || `Expo push service answered ${res.status}`);
+  const short = (t: string) => `…${t.slice(-8, -1)}`;
+  const results = json.data.map((t, k) => ({
+    phone: short(tokens[k]),
+    accepted: t.status === 'ok',
+    delivered: null as boolean | null,
+    error: t.status === 'ok' ? undefined : t.details?.error || t.message,
+    id: t.id,
+  }));
+  // Receipts say whether Google/Apple actually took the message. They take a few seconds.
+  const ids = results.map((r) => r.id).filter((x): x is string => !!x);
+  if (ids.length) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await new Promise((r) => setTimeout(r, 2500));
+      const rr = await fetch('https://exp.host/--/api/v2/push/getReceipts', { method: 'POST', headers, body: JSON.stringify({ ids }) });
+      const rj = (await rr.json().catch(() => ({}))) as { data?: Record<string, ExpoTicket> };
+      const map = rj.data ?? {};
+      for (const r of results) {
+        const rec = r.id ? map[r.id] : undefined;
+        if (!rec) continue;
+        r.delivered = rec.status === 'ok';
+        if (rec.status !== 'ok') r.error = rec.details?.error || rec.message;
+      }
+      if (results.every((r) => !r.id || r.delivered !== null)) break;
+    }
+  }
+  return { phones: tokens.length, results: results.map(({ id: _id, ...r }) => r) };
+}
