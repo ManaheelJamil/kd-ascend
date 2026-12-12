@@ -5,11 +5,8 @@ import { BellRing } from 'lucide-react';
 import { auth } from '@/lib/firebase';
 import { Button } from './ui';
 
-type Result = {
-  phones?: number;
-  results?: { phone: string; accepted: boolean; delivered: boolean | null; error?: string }[];
-  error?: string;
-};
+type PhoneResult = { phone: string; token: string; accepted: boolean; delivered: boolean | null; error?: string; alsoOn: string[] };
+type Result = { phones?: number; results?: PhoneResult[]; error?: string };
 
 /** Plain-language reason for an Expo / FCM error code. */
 function explain(code?: string): string {
@@ -29,51 +26,59 @@ function explain(code?: string): string {
   }
 }
 
-/** User page: sends a test push to the member and shows what happened on each of their phones. */
+async function call(body: Record<string, string>) {
+  const token = await auth.currentUser?.getIdToken();
+  const res = await fetch('/api/admin/notify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body),
+  });
+  const json = (await res.json().catch(() => ({}))) as Result & { removed?: boolean };
+  if (!res.ok || json.error) throw new Error(json.error || `error ${res.status}`);
+  return json;
+}
+
+function statusText(p: PhoneResult): string {
+  if (!p.accepted) return `not sent – ${explain(p.error)}`;
+  if (p.delivered === true) return 'delivered ✅';
+  if (p.delivered === false) return `not delivered – ${explain(p.error)}`;
+  return 'sent, delivery not confirmed yet';
+}
+
+/**
+ * User page: sends a test push to the member and shows each linked phone, whether it got it, and
+ * whether the same phone is also saved on other accounts (then that phone gets this member's
+ * notifications too, e.g. the admin's own test phone). Such a phone can be unlinked here.
+ */
 export function TestPushButton({ uid }: { uid: string }) {
   const [busy, setBusy] = useState(false);
-  const [lines, setLines] = useState<{ ok: boolean; text: string }[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [phones, setPhones] = useState<PhoneResult[] | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
 
   const run = async () => {
     setBusy(true);
-    setLines(null);
+    setError(null);
+    setPhones(null);
     try {
-      const token = await auth.currentUser?.getIdToken();
-      const res = await fetch('/api/admin/notify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ event: 'testPush', uid }),
-      });
-      const r = (await res.json().catch(() => ({}))) as Result;
-      if (!res.ok || r.error) {
-        setLines([{ ok: false, text: `Couldn’t send: ${r.error || `error ${res.status}`}` }]);
-      } else if (!r.phones) {
-        setLines([
-          {
-            ok: false,
-            text: 'No phone is linked to this user. They need the latest app: sign in to this account on their phone and tap Allow for notifications. (A phone signed in to another account afterwards moves to that account.)',
-          },
-        ]);
-      } else {
-        setLines(
-          (r.results ?? []).map((p, i) => ({
-            ok: p.accepted && p.delivered !== false,
-            text: `Phone ${i + 1} (${p.phone}): ${
-              !p.accepted
-                ? `not sent – ${explain(p.error)}`
-                : p.delivered === true
-                  ? 'delivered ✅ (if it didn’t pop up, check the phone’s notification settings for KD Ascend)'
-                  : p.delivered === false
-                    ? `not delivered – ${explain(p.error)}`
-                    : 'sent, delivery not confirmed yet'
-            }`,
-          })),
-        );
-      }
+      const r = await call({ event: 'testPush', uid });
+      setPhones(r.results ?? []);
     } catch (e) {
-      setLines([{ ok: false, text: `Couldn’t send: ${(e as Error).message}` }]);
+      setError(`Couldn’t send: ${(e as Error).message}`);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const unlink = async (p: PhoneResult) => {
+    setRemoving(p.token);
+    try {
+      await call({ event: 'removePushToken', uid, token: p.token });
+      setPhones((list) => (list ?? []).filter((x) => x.token !== p.token));
+    } catch (e) {
+      setError(`Couldn’t remove the phone: ${(e as Error).message}`);
+    } finally {
+      setRemoving(null);
     }
   };
 
@@ -83,13 +88,40 @@ export function TestPushButton({ uid }: { uid: string }) {
         <BellRing className="size-5" />
         Send test notification
       </Button>
-      {lines ? (
-        <div className="max-w-[420px] rounded-control border border-line bg-white px-3 py-2 text-[13px] leading-snug">
-          {lines.map((l, i) => (
-            <p key={i} className={l.ok ? 'text-success' : 'text-danger'}>
-              {l.text}
+      {error ? <p className="max-w-[440px] text-[13px] text-danger">{error}</p> : null}
+      {phones ? (
+        <div className="max-w-[440px] space-y-2 rounded-control border border-line bg-white px-3 py-2 text-[13px] leading-snug">
+          {phones.length === 0 ? (
+            <p className="text-danger">
+              No phone is linked to this user, so they can’t get notifications. On their own phone: install the latest app,
+              sign in to this account and tap Allow for notifications.
             </p>
-          ))}
+          ) : (
+            phones.map((p, i) => (
+              <div key={p.token} className="space-y-1">
+                <p className={p.accepted && p.delivered !== false ? 'text-success' : 'text-danger'}>
+                  Phone {i + 1} ({p.phone}): {statusText(p)}
+                </p>
+                {p.alsoOn.length ? (
+                  <p className="text-amber-700">
+                    This phone is also signed up for: {p.alsoOn.join(', ')}. If it isn’t this user’s own phone, remove it so
+                    their notifications stop going to it.
+                  </p>
+                ) : null}
+                <button
+                  type="button"
+                  className="text-[12.5px] font-semibold text-danger underline disabled:opacity-50"
+                  disabled={removing === p.token}
+                  onClick={() => void unlink(p)}
+                >
+                  {removing === p.token ? 'Removing…' : 'Not their phone? Remove it from this user'}
+                </button>
+              </div>
+            ))
+          )}
+          {phones.some((p) => p.delivered) ? (
+            <p className="text-muted">Delivered but nothing popped up? On that phone: Settings → Apps → KD Ascend → Notifications → On.</p>
+          ) : null}
         </div>
       ) : null}
     </div>

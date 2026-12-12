@@ -111,7 +111,7 @@ export async function pushToApprovedMembers(msg: PushMessage): Promise<{ phones:
  */
 export async function testPushToUser(uid: string): Promise<{
   phones: number;
-  results: { phone: string; accepted: boolean; delivered: boolean | null; error?: string }[];
+  results: { phone: string; token: string; accepted: boolean; delivered: boolean | null; error?: string; alsoOn: string[] }[];
 }> {
   const snap = await adminDb().doc(`users/${uid}`).get();
   const tokens = (Array.isArray(snap.data()?.pushTokens) ? (snap.data()!.pushTokens as unknown[]) : []).filter(isExpoToken);
@@ -139,8 +139,20 @@ export async function testPushToUser(uid: string): Promise<{
   const json = (await res.json().catch(() => ({}))) as { data?: ExpoTicket[]; errors?: { message: string }[] };
   if (!res.ok || !Array.isArray(json.data)) throw new Error(json.errors?.[0]?.message || `Expo push service answered ${res.status}`);
   const short = (t: string) => `…${t.slice(-8, -1)}`;
+  // Other accounts this same phone is saved on (an old app version kept it after switching accounts).
+  const db = adminDb();
+  const alsoOn = await Promise.all(
+    tokens.map(async (tok) => {
+      const q = await db.collection('users').where('pushTokens', 'array-contains', tok).get();
+      return q.docs
+        .filter((d) => d.id !== uid)
+        .map((d) => String(d.get('profile.fullName') || d.get('email') || d.id));
+    }),
+  );
   const results = json.data.map((t, k) => ({
     phone: short(tokens[k]),
+    token: tokens[k],
+    alsoOn: alsoOn[k],
     accepted: t.status === 'ok',
     delivered: null as boolean | null,
     error: t.status === 'ok' ? undefined : t.details?.error || t.message,
@@ -164,4 +176,10 @@ export async function testPushToUser(uid: string): Promise<{
     }
   }
   return { phones: tokens.length, results: results.map(({ id: _id, ...r }) => r) };
+}
+
+/** Admin: unlink one phone from a member (e.g. the owner's test phone left on someone else's account). */
+export async function removePushToken(uid: string, token: string): Promise<void> {
+  if (!isExpoToken(token)) throw new Error('Not a phone token.');
+  await adminDb().doc(`users/${uid}`).update({ pushTokens: FieldValue.arrayRemove(token) });
 }
