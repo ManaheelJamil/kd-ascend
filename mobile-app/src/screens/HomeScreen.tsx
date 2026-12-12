@@ -124,7 +124,13 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
           return (
             <JobCard
               job={item}
-              onDetail={() => navigation.navigate('JobDetail', { jobId: item.id })}
+              onDetail={() => {
+                // Already applied (pending or confirmed): open the booking straight away.
+                const mine = bookings.find((b) => b.job.id === item.id);
+                if (mine && (mine.app.status === 'pending' || mine.app.status === 'approved'))
+                  navigation.navigate('BookingDetail', { jobId: item.id });
+                else navigation.navigate('JobDetail', { jobId: item.id });
+              }}
               actionLabel={st.label}
               actionDisabled={st.disabled}
               onAction={() => apply.start(item)}
