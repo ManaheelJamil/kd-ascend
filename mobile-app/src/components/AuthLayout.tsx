@@ -2,7 +2,6 @@ import React from 'react';
 import {
   Image,
   KeyboardAvoidingView,
-  Platform,
   ScrollView,
   StyleSheet,
   View,
@@ -14,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { images } from '../assets';
 import { colors, layout } from '../theme';
 import BackButton from './BackButton';
+import { useKeyboardAwareScroll } from './keyboardAware';
 
 type Props = {
   children: React.ReactNode;
@@ -28,6 +28,7 @@ type Props = {
 
 /** Dark doodle header with the logo, and the white rounded sheet every auth screen sits in. */
 export default function AuthLayout({ children, footer, onBack, sheetPaddingTop = 34, contentStyle }: Props) {
+  const kb = useKeyboardAwareScroll();
   const insets = useSafeAreaInsets();
 
   return (
@@ -40,8 +41,11 @@ export default function AuthLayout({ children, footer, onBack, sheetPaddingTop =
         </View>
       </View>
 
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <ScrollView
+          ref={kb.scrollRef}
+          onScroll={kb.onScroll}
+          scrollEventThrottle={32}
           style={styles.flex}
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"

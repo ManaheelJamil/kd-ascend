@@ -8,6 +8,7 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from 'react-native';
+import { notifyInputFocus } from './keyboardAware';
 import Text, { MAX_FONT_SCALE } from './AppText';
 import { Svg } from '../assets';
 import { colors, layout, text } from '../theme';
@@ -66,6 +67,7 @@ const TextField = forwardRef<TextInput, Props>(function TextField(
             autoCorrect={password ? false : inputProps.autoCorrect}
             onFocus={(e) => {
               setFocused(true);
+              notifyInputFocus();
               inputProps.onFocus?.(e);
             }}
             onBlur={(e) => {

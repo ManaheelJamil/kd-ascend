@@ -1,10 +1,11 @@
 import React from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Text from './AppText';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { colors, fonts, layout } from '../theme';
+import { useKeyboardAwareScroll } from './keyboardAware';
 
 /** Navy 32pt back button used on the Account screens (Figma "Frame 1618876505"). */
 export function NavyBackButton({ onPress }: { onPress: () => void }) {
@@ -58,8 +59,12 @@ type Props = {
 /** White Account-section screen: title row, content, optional pinned footer / tab bar. */
 export default function AccountLayout({ title, onBack, children, footer, bottomNav, scroll = true, contentTop = 39 }: Props) {
   const insets = useSafeAreaInsets();
+  const kb = useKeyboardAwareScroll();
   const body = scroll ? (
     <ScrollView
+      ref={kb.scrollRef}
+      onScroll={kb.onScroll}
+      scrollEventThrottle={32}
       style={styles.flex}
       contentContainerStyle={[styles.content, { paddingTop: contentTop }]}
       keyboardShouldPersistTaps="handled"
@@ -72,7 +77,7 @@ export default function AccountLayout({ title, onBack, children, footer, bottomN
   );
 
   return (
-    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.root} behavior="padding">
       <StatusBar style="dark" />
       <View style={{ paddingTop: insets.top + 12 }}>
         <ScreenTitle title={title} onBack={onBack} />
