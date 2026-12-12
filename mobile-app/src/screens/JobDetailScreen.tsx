@@ -110,9 +110,13 @@ export default function JobDetailScreen({ navigation, route }: ScreenProps<'JobD
 
       {/* Figma 194:1062: Expected Earnings + Apply For This Job */}
       <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 14) + 12 }]}>
-        <View style={{ gap: 4 }}>
-          <Text style={styles.earnLabel}>Expected Earnings</Text>
-          <Text style={styles.earn}>{earn != null ? formatMoney(earn) : rate.amount}</Text>
+        <View style={styles.earnBox}>
+          <Text style={styles.earnLabel} numberOfLines={1}>
+            Expected Earnings
+          </Text>
+          <Text style={styles.earn} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.55}>
+            {earn != null ? formatMoney(earn) : rate.amount}
+          </Text>
         </View>
         {booked ? (
           <Pressable
@@ -170,10 +174,13 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: -10 },
     elevation: 12,
   },
+  // Earnings shrink to fit so the button always stays fully on screen.
+  earnBox: { flex: 1, minWidth: 0, gap: 4, marginRight: 14 },
   earnLabel: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 21.65, letterSpacing: -0.26, color: colors.grey },
   earn: { fontFamily: fonts.bold, fontSize: 24, lineHeight: 21.65 + 4, letterSpacing: -0.26, color: colors.text },
   applyBtn: {
     width: 195,
+    flexShrink: 0,
     height: 50,
     borderRadius: 12,
     backgroundColor: colors.main,
