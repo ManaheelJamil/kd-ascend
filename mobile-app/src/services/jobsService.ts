@@ -562,12 +562,28 @@ export async function applyToJob(job: Job, user: UserDoc, bookings: Booking[]): 
   const conflict = findTimeConflict(job, bookings);
   if (conflict)
     throw new JobActionError(
-      `You’re booked for “${conflict.title}” (${timeLabel(conflict.eventTime)}). Jobs need at least 1 hour between them.`,
+      `Time clash: you’re booked for “${conflict.title}” (${conflict.eventDate}, ${timeLabel(conflict.eventTime)}). Jobs can’t overlap and need at least 1 hour between them.`,
     );
 
   if (await isBlockedBy(job.corporateId, user.uid))
     throw new JobActionError('You can’t apply for this organiser’s jobs.');
 
+  // The server makes the final check against all of my bookings (so a second phone, or a list that
+  // hasn't loaded yet, can't slip a clashing booking through) and saves the application.
+  try {
+    await callFunction('applyForJob', { jobId: job.id });
+    return;
+  } catch (e) {
+    const msg = String((e as { message?: unknown })?.message ?? '');
+    const code = String((e as { code?: unknown })?.code ?? '');
+    if (!/unknown function/i.test(msg)) {
+      if (code === 'unavailable' || code === 'deadline-exceeded')
+        throw new JobActionError('No connection to the server. Check your internet and try again.');
+      throw new JobActionError(msg || 'Couldn’t apply for this job. Please try again.');
+    }
+  }
+
+  // Older server without applyForJob: save it from the app as before.
   const doneBefore = bookings.filter((b) => bookingState(b) === 'completed').length;
   const name = user.profile?.fullName?.trim() || user.email.split('@')[0];
 

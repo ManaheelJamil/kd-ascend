@@ -4,6 +4,7 @@ import { adminDb } from './admin';
 import { FnError } from './otp';
 import { pushToUser } from './push';
 import { dayStartMs, jobTimeZone, shiftStartMs, ymdIn } from './reminders';
+import { eventSlotOverlaps } from '../lib/jobSchedule';
 
 type Handler = (data: Record<string, unknown>, uid: string | null) => Promise<unknown>;
 
@@ -67,6 +68,107 @@ export const bookingHandlers: Record<string, Handler> = {
     if (!uid) throw new FnError('unauthenticated', 'Please sign in again.');
     const admin = (await adminDb().doc(`admins/${uid}`).get()).exists;
     return { admin };
+  },
+
+  /**
+   * The member applies for a job. Done on the server so every rule is checked against the member's
+   * real bookings (not what one phone happens to have loaded), and two taps / two phones at the same
+   * moment can't both get through: applies by the same member run one at a time.
+   *
+   * Time rule: two active bookings (pending or approved) must not overlap and need at least 1 hour
+   * between them. Works across days and overnight shifts ("4:51 PM – 2:00 PM" ends the next day);
+   * a job whose time can't be read counts as its whole day.
+   */
+  async applyForJob(data, uid) {
+    if (!uid) throw new FnError('unauthenticated', 'Please sign in again.');
+    const jobId = str(data.jobId);
+    if (!jobId) throw new FnError('invalid-argument', 'Missing job.');
+    const db = adminDb();
+    const jobRef = db.doc(`jobs/${jobId}`);
+    const appRef = db.doc(`jobs/${jobId}/applications/${uid}`);
+    const userRef = db.doc(`users/${uid}`);
+    const lockRef = db.doc(`applyLocks/${uid}`);
+    const mineQuery = db.collectionGroup('applications').where('userUid', '==', uid);
+    const tz = jobTimeZone();
+
+    await db.runTransaction(async (tx) => {
+      // Reading + writing this doc makes a member's applications run one after another.
+      const [lock, userSnap, jobSnap, existing, mine] = await Promise.all([
+        tx.get(lockRef),
+        tx.get(userRef),
+        tx.get(jobRef),
+        tx.get(appRef),
+        tx.get(mineQuery),
+      ]);
+      void lock;
+      const user = userSnap.data();
+      if (!user) throw new FnError('failed-precondition', 'We couldn’t find your profile.');
+      if (user.status === 'under_review')
+        throw new FnError('failed-precondition', 'Your updated profile is being reviewed. You can apply again once the admin approves it.');
+      if (user.status !== 'approved') throw new FnError('failed-precondition', 'Your account needs to be approved before you can apply.');
+
+      const job = jobSnap.data();
+      if (!job || job.status !== 'open') throw new FnError('failed-precondition', 'This job is no longer taking applications.');
+      const eventDate = str(job.eventDate);
+      const eventTime = str(job.eventTime);
+      // Without a readable time only the date is known: allow applying until that day is over.
+      const shiftStart = shiftStartMs(eventDate, eventTime, tz);
+      const dayStart = dayStartMs(eventDate, tz);
+      const startsAt = shiftStart ?? (dayStart != null ? dayStart + 24 * 3600 * 1000 : null);
+      if (startsAt != null && startsAt <= Date.now()) throw new FnError('failed-precondition', 'This job has already started.');
+
+      const prev = existing.data();
+      if (prev?.status === 'pending' || prev?.status === 'approved')
+        throw new FnError('already-exists', 'You’ve already applied for this job.');
+      if (prev?.status === 'rejected') throw new FnError('failed-precondition', 'The organiser didn’t select you for this job.');
+      if (prev?.status === 'cancelled')
+        throw new FnError('failed-precondition', 'You cancelled your booking for this job, so you can’t apply for it again.');
+
+      const corporateId = str(job.corporateId);
+      if (corporateId && (await tx.get(db.doc(`corporates/${corporateId}/blacklistedUsers/${uid}`))).exists)
+        throw new FnError('permission-denied', 'You can’t apply for this organiser’s jobs.');
+
+      // Time clash with any other active booking.
+      const active = mine.docs.filter((d) => {
+        const st = d.get('status');
+        return (st === 'pending' || st === 'approved') && d.ref.parent.parent?.id !== jobId;
+      });
+      const otherJobs = active.length ? await tx.getAll(...active.map((d) => d.ref.parent.parent!)) : [];
+      let done = 0;
+      for (const o of otherJobs) {
+        const oj = o.data();
+        if (!oj || oj.status === 'cancelled') continue;
+        if (eventSlotOverlaps(eventDate, eventTime, str(oj.eventDate), str(oj.eventTime))) {
+          const when = str(oj.eventTime) || 'all day';
+          throw new FnError(
+            'failed-precondition',
+            `Time clash: you're booked for “${str(oj.title) || 'another job'}” (${str(oj.eventDate)}, ${when}). Jobs can't overlap and need at least 1 hour between them.`,
+          );
+        }
+      }
+      for (const d of mine.docs) {
+        if (d.get('status') !== 'approved') continue;
+        const pj = otherJobs.find((o) => o.id === d.ref.parent.parent?.id)?.data();
+        if (pj?.status === 'closed') done += 1;
+      }
+
+      const profile = (user.profile ?? {}) as Record<string, unknown>;
+      const email = str(user.email);
+      tx.set(lockRef, { at: FieldValue.serverTimestamp() });
+      tx.set(appRef, {
+        jobId,
+        userUid: uid,
+        uid: uid.slice(0, 6).toUpperCase(),
+        name: str(profile.fullName).trim() || email.split('@')[0],
+        email,
+        phone: str(user.phone),
+        status: 'pending',
+        doneBefore: String(done).padStart(2, '0'),
+        addedAt: FieldValue.serverTimestamp(),
+        addedBy: 'app',
+      });
+    });
+    return { applied: true };
   },
 
   /**
