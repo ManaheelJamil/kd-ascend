@@ -89,6 +89,29 @@ export const bookingHandlers: Record<string, Handler> = {
     const userRef = db.doc(`users/${uid}`);
     const lockRef = db.doc(`applyLocks/${uid}`);
     const mineQuery = db.collectionGroup('applications').where('userUid', '==', uid);
+    /**
+     * The member's applications. Uses the all-jobs (collection group) index when it exists; without
+     * it, checks each job within 2 days of this one (only those can clash) one by one.
+     */
+    const myApplications = async (eventDate: unknown) => {
+      try {
+        return (await mineQuery.get()).docs;
+      } catch (e) {
+        const msg = String((e as Error).message || '');
+        if (!/index/i.test(msg) && (e as { code?: unknown }).code !== 9) throw e;
+        const day = typeof eventDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(eventDate) ? eventDate : null;
+        let jobsQ: FirebaseFirestore.Query = db.collection('jobs');
+        if (day) {
+          const shift = (n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+          jobsQ = jobsQ.where('eventDate', '>=', shift(-2)).where('eventDate', '<=', shift(2));
+        }
+        const jobs = await jobsQ.get();
+        const lists = await Promise.all(
+          jobs.docs.map((j) => j.ref.collection('applications').where('userUid', '==', uid).get()),
+        );
+        return lists.flatMap((l) => l.docs);
+      }
+    };
     const tz = jobTimeZone();
 
     try {
@@ -101,7 +124,7 @@ export const bookingHandlers: Record<string, Handler> = {
         tx.get(jobRef),
         tx.get(appRef),
       ]);
-      const mine = await mineQuery.get();
+      const mine = { docs: await myApplications(jobSnap.get('eventDate')) };
       void lock;
       const user = userSnap.data();
       if (!user) throw new FnError('failed-precondition', 'We couldn’t find your profile.');
