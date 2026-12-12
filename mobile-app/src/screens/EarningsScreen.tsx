@@ -108,8 +108,11 @@ export default function EarningsScreen({ navigation }: ScreenProps<'Earnings'>) 
     );
   }, [uid]);
 
-  const rows = useMemo(() => applyEarningsFilters(buildRows(payments, bookings), filters), [payments, bookings, filters]);
-  const sum = totals(rows);
+  const allRows = useMemo(() => buildRows(payments, bookings), [payments, bookings]);
+  const rows = useMemo(() => applyEarningsFilters(allRows, filters), [allRows, filters]);
+  // The summary card always nets paid earnings against deducted penalties for the chosen dates,
+  // whatever type filter (Paid / Deducted / …) is picked for the list below.
+  const sum = useMemo(() => totals(applyEarningsFilters(allRows, { ...filters, type: 'All' })), [allRows, filters]);
   const range = rangeLabel(rows, filters);
   const filtered = filters.type !== 'All' || filters.from != null || filters.to != null;
   const shown = showAll ? rows : rows.slice(0, PREVIEW);
