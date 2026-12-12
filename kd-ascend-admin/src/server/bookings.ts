@@ -119,7 +119,7 @@ export const bookingHandlers: Record<string, Handler> = {
 
       const prev = existing.data();
       if (prev?.status === 'pending' || prev?.status === 'approved')
-        throw new FnError('already-exists', 'You’ve already applied for this job.');
+        throw new FnError('failed-precondition', 'You’ve already applied for this job.');
       if (prev?.status === 'rejected') throw new FnError('failed-precondition', 'The organiser didn’t select you for this job.');
       if (prev?.status === 'cancelled')
         throw new FnError('failed-precondition', 'You cancelled your booking for this job, so you can’t apply for it again.');
