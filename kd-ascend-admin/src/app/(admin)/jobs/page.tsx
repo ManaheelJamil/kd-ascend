@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BriefcaseBusiness, Check, ChevronDown, Download, Filter, Search, SquarePen, Trash2 } from 'lucide-react';
+import { BriefcaseBusiness, Calendar, Check, ChevronDown, Clock, Download, Filter, Search, SquarePen, Trash2 } from 'lucide-react';
 import { Button, Card, IconButton, PageShell, PageTitle, Spinner, ToolbarSearch, cn, ui } from '@/components/ui';
 import { DeleteJobDialog, JobStatusPicker } from '@/components/JobBits';
+import { shortDayFromIso } from '@/lib/format';
 import { JobStatusConfirmDialog } from '@/components/JobDialogs';
 import { useToast } from '@/components/Toast';
 import {
@@ -131,17 +132,17 @@ export default function JobsPage() {
 
   return (
     <PageShell>
-      <PageTitle title="Jobs Management" subtitle="View and manage event staffing jobs">
+      <PageTitle title="Job Management" subtitle="Manage job postings and applications">
         <Link href="/jobs/new">
           <Button>
             <BriefcaseBusiness className="size-[18px]" />
-            Add Job
+            Post New Job
           </Button>
         </Link>
       </PageTitle>
 
       <Card pad="lg" className="flex flex-wrap items-center gap-[14px]">
-        <ToolbarSearch value={q} onChange={setQ} placeholder="Search jobs" icon={Search} />
+        <ToolbarSearch value={q} onChange={setQ} placeholder="Search jobs..." icon={Search} />
         <div className="relative" ref={filterRef}>
           <Button variant="outline" className={ui.toolbarControl} onClick={() => setFilterOpen((o) => !o)}>
             <Filter className="size-5" />
@@ -227,7 +228,7 @@ export default function JobsPage() {
               <table className="w-full min-w-[1180px] table-fixed border-collapse text-left">
                 <thead>
                   <tr className="h-16 border-b border-line bg-page">
-                    <th className="relative w-[16%] min-w-[148px] px-[18px] pl-[51px] text-[13.5px] font-semibold text-muted">
+                    <th className="relative w-[27%] min-w-[220px] px-[18px] pl-[51px] text-[13.5px] font-semibold text-muted">
                       <input
                         type="checkbox"
                         aria-label="Select all"
@@ -237,19 +238,18 @@ export default function JobsPage() {
                       />
                       <button
                         type="button"
-                        onClick={() => setSort((s) => ({ key: 'jobId', dir: s.key === 'jobId' ? (s.dir === 1 ? -1 : 1) : 1 }))}
-                        className="inline-flex items-center gap-0.5 hover:text-ink"
+                        onClick={() => setSort((s) => ({ key: 'title', dir: s.key === 'title' ? (s.dir === 1 ? -1 : 1) : 1 }))}
+                        className="inline-flex items-center gap-0.5 uppercase tracking-wide hover:text-ink"
                       >
-                        ID
-                        <ChevronDown className={cn('size-5', sort.key === 'jobId' && sort.dir === -1 && 'rotate-180')} strokeWidth={1.8} />
+                        Job Details
+                        <ChevronDown className={cn('size-5', sort.key === 'title' && sort.dir === -1 && 'rotate-180')} strokeWidth={1.8} />
                       </button>
                     </th>
-                    <SortHead k="title" label="Title" className="w-[19%]" />
-                    <SortHead k="corporate" label="Corporate" className="w-[16%]" />
-                    <SortHead k="eventDate" label="Event Date" className="min-w-[118px] w-[12%]" />
-                    <SortHead k="salary" label="Salary" className="w-[13%]" />
-                    <SortHead k="status" label="Status" className="min-w-[124px] w-[14%]" />
-                    <th className="w-[11%] min-w-[96px] px-[18px] pr-[18px] text-right text-[13.5px] font-semibold text-muted">Actions</th>
+                    <SortHead k="corporate" label="Company" className="w-[17%] uppercase tracking-wide" />
+                    <SortHead k="eventDate" label="Event Date" className="min-w-[160px] w-[17%] uppercase tracking-wide" />
+                    <SortHead k="salary" label="Salary" className="w-[12%] uppercase tracking-wide" />
+                    <SortHead k="status" label="Status" className="min-w-[124px] w-[15%] uppercase tracking-wide" />
+                    <th className="w-[12%] min-w-[96px] px-[18px] pr-[18px] text-right text-[13.5px] font-semibold uppercase tracking-wide text-muted">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -273,7 +273,7 @@ export default function JobsPage() {
                       <tr
                         key={j.id}
                         onClick={() => router.push(`/jobs/${j.id}`)}
-                        className="h-[69px] cursor-pointer border-b border-line last:border-b-0 hover:bg-page/70"
+                        className="h-[76px] cursor-pointer border-b border-line last:border-b-0 hover:bg-page/70"
                       >
                         <td className="relative min-w-[148px] px-[18px] pl-[51px]">
                           <input
@@ -291,18 +291,34 @@ export default function JobsPage() {
                             }
                             className="absolute top-1/2 left-[19px] size-5 -translate-y-1/2"
                           />
-                          <span className="block whitespace-nowrap text-[15px] font-medium text-ink" title={j.jobId}>
-                            {j.jobId}
+                          <span className="flex min-w-0 items-center gap-3">
+                            <span className="grid size-[42px] shrink-0 place-items-center rounded-control bg-brand text-white">
+                              <BriefcaseBusiness className="size-5" />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block truncate text-[15.5px] font-medium text-ink" title={j.title}>
+                                {j.title}
+                              </span>
+                              <span className="block text-[12.5px] text-muted">{j.jobId}</span>
+                            </span>
                           </span>
                         </td>
-                        <td className="truncate px-[18px] text-[15px] font-medium text-ink" title={j.title}>
-                          {j.title}
-                        </td>
-                        <td className="truncate px-[18px] text-[13.5px] text-muted" title={j.corporateName}>
+                        <td className="truncate px-[18px] text-[14px] text-ink" title={j.corporateName}>
                           {j.corporateName}
                         </td>
-                        <td className="whitespace-nowrap px-[18px] text-[13.5px] text-muted">{j.eventDate}</td>
-                        <td className="truncate px-[18px] text-[13.5px] text-muted">{j.salary}</td>
+                        <td className="whitespace-nowrap px-[18px]">
+                          <span className="flex items-center gap-1.5 text-[14px] text-ink">
+                            <Calendar className="size-4 text-muted" />
+                            {shortDayFromIso(j.eventDate)}
+                          </span>
+                          {j.eventTime ? (
+                            <span className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-muted">
+                              <Clock className="size-3.5" />
+                              {j.eventTime}
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="truncate px-[18px] text-[14px] text-ink">{j.salary}</td>
                         <td className="px-[18px]" onClick={(e) => e.stopPropagation()}>
                           <JobStatusPicker value={j.status} busy={statusBusy === j.id} onChange={(s) => requestStatusChange(j, s)} />
                         </td>
