@@ -292,7 +292,7 @@ export function JobForm(props: JobFormProps) {
         </Link>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className={ui.pageHeading}>{isEdit ? 'Edit Job' : 'Add Job'}</h1>
+            <h1 className={ui.pageHeading}>{isEdit ? 'Edit Job' : 'Post New Job'}</h1>
             {isEdit ? (
               <JobStatusPicker
                 value={status}
@@ -308,8 +308,8 @@ export function JobForm(props: JobFormProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-[27px] xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex flex-col gap-[27px]">
+      <div className="grid grid-cols-1 gap-[27px]">
+        <div className="flex min-w-0 flex-col gap-[27px]">
           <Card pad="lg">
             <h2 className={ui.sectionTitleSm}>Job Information</h2>
             <div className="mt-[27px] grid gap-[27px] md:grid-cols-2">
@@ -428,13 +428,13 @@ export function JobForm(props: JobFormProps) {
 
           {formError ? <ErrorNote>{formError}</ErrorNote> : null}
 
-          <div className="flex flex-wrap items-center gap-[14px]">
+          <div className="flex flex-wrap items-center justify-end gap-[14px]">
             <Button variant="outline" className={ui.formCancel} onClick={() => router.push(backHref)} disabled={saving}>
               Cancel
             </Button>
             {isEdit ? (
               <Button className="h-[51px] min-w-[162px] font-semibold" onClick={() => save()} loading={saving}>
-                Save changes
+                Update Job
               </Button>
             ) : (
               <>
@@ -448,36 +448,6 @@ export function JobForm(props: JobFormProps) {
             )}
           </div>
         </div>
-
-        <aside className="h-fit rounded-card bg-linear-to-b from-navy to-navy-2 p-[27px] text-white xl:sticky xl:top-[135px]">
-          <h2 className={cn(ui.sectionTitleSm, 'text-white')}>Instructions</h2>
-          <div className="mt-6 flex flex-col gap-[22px] text-[13.5px] leading-[18px]">
-            <div>
-              <p className="font-semibold">Required Fields</p>
-              <p className="mt-2 text-white/90">Fields marked with * are required when you post the job. Drafts only need a corporate and title.</p>
-            </div>
-            <div>
-              <p className="font-semibold">Corporate</p>
-              <p className="mt-2 text-white/90">Search and pick the partner this job belongs to. Only corporates in your list appear here.</p>
-            </div>
-            <div>
-              <p className="font-semibold">Job details</p>
-              <p className="mt-2 text-white/90">Set the event date, time window, and how many male and female slots you need filled.</p>
-            </div>
-            <div>
-              <p className="font-semibold">Status</p>
-              <p className="mt-2 text-white/90">
-                <b className="font-semibold">Draft</b> — not visible in the app (unpublished). <b className="font-semibold">Open</b> — published; members can apply.{' '}
-                <b className="font-semibold">Filled</b> — slots full. <b className="font-semibold">Closed</b> — event ended or taken down. Use the status menu on the jobs list or
-                next to the title when editing.
-              </p>
-            </div>
-            <div>
-              <p className="font-semibold">Draft vs post</p>
-              <p className="mt-2 text-white/90">Save as Draft to finish later. Post Job sets Open. To unpublish, change Open → Draft from the list or edit screen.</p>
-            </div>
-          </div>
-        </aside>
       </div>
 
       <FormSuccessModal
