@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { adminAuth, adminDb, ConfigError } from '@/server/admin';
 import { sendUserEmail } from '@/server/otp';
 import { deleteMemberAccount } from '@/server/accounts';
-import { pushToApprovedMembers, pushToUser, pushToUsers, testPushToUser, type PushMessage } from '@/server/push';
+import { pushToApprovedMembers, pushToUser, pushToUsers, testPushToUser, removePushToken, type PushMessage } from '@/server/push';
 import { runShiftReminders } from '@/server/reminders';
 import { FieldValue } from 'firebase-admin/firestore';
 import type { TemplateName } from '@/server/emailTemplates';
@@ -252,6 +252,17 @@ export async function POST(req: Request) {
         return NextResponse.json(await testPushToUser(target));
       } catch (e) {
         return NextResponse.json({ error: (e as Error).message }, { status: 502 });
+      }
+    }
+    if (event === 'removePushToken') {
+      const target = str(body.uid);
+      const token = typeof body.token === 'string' ? body.token : '';
+      if (!target || !token) return NextResponse.json({ error: 'Missing user or phone.' }, { status: 400 });
+      try {
+        await removePushToken(target, token);
+        return NextResponse.json({ removed: true });
+      } catch (e) {
+        return NextResponse.json({ error: (e as Error).message }, { status: 400 });
       }
     }
     // Delete a member: profile + login, so their email can sign up again.
