@@ -295,3 +295,13 @@ export function useCancelFlow(onDone?: () => void) {
 
   return { start: setBooking, modal };
 }
+
+/** Current time, refreshed every 30 seconds so booking statuses change on their own (Confirmed → In Progress → Completed). */
+export function useNow(intervalMs = 30_000): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(id);
+  }, [intervalMs]);
+  return now;
+}
