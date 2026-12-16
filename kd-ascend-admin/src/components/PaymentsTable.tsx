@@ -8,7 +8,7 @@ import { PaymentStatusPicker, PaymentTypeCell } from '@/components/PaymentBits';
 import { cn, ui } from '@/components/ui';
 import { formatMoney, paymentDetailHref, paymentStatusLabel, type PaymentStatus, type PaymentTransaction } from '@/lib/payments';
 
-type SortKey = 'txnId' | 'user' | 'jobId' | 'type' | 'amount' | 'method' | 'status' | 'lastUpdate';
+export type SortKey = 'txnId' | 'user' | 'jobId' | 'type' | 'amount' | 'method' | 'status' | 'lastUpdate';
 
 const COLUMNS: { key: SortKey | 'actions'; label: string; className: string }[] = [
   { key: 'txnId', label: 'Transaction ID', className: 'w-[13%] min-w-[128px] pl-[51px]' },
@@ -21,6 +21,17 @@ const COLUMNS: { key: SortKey | 'actions'; label: string; className: string }[] 
   { key: 'lastUpdate', label: 'Last Update', className: 'w-[11%] pl-[18px]' },
   { key: 'actions', label: 'Actions', className: 'w-[9%] pr-[18px] text-right' },
 ];
+
+export type PaymentSort = { key: SortKey; dir: 1 | -1 };
+
+/** Sorts transactions the same way the table headers do. */
+export function sortPayments(list: PaymentTransaction[], sort: PaymentSort): PaymentTransaction[] {
+  return [...list].sort((a, b) => {
+    const va = sortValue(a, sort.key);
+    const vb = sortValue(b, sort.key);
+    return va < vb ? -sort.dir : va > vb ? sort.dir : 0;
+  });
+}
 
 const sortValue = (t: PaymentTransaction, key: SortKey): string | number => {
   switch (key) {
@@ -50,6 +61,8 @@ export function PaymentsTable({
   onStatusChange,
   statusBusy,
   emptyText = 'No transactions match your search.',
+  sort: sortProp,
+  onSortChange,
 }: {
   transactions: PaymentTransaction[];
   selected: Set<string>;
@@ -57,19 +70,18 @@ export function PaymentsTable({
   onStatusChange: (t: PaymentTransaction, status: PaymentStatus) => void;
   statusBusy: string | null;
   emptyText?: string;
+  /** Pass both to sort outside the table (e.g. across all pages before paginating). */
+  sort?: PaymentSort;
+  onSortChange?: (next: PaymentSort) => void;
 }) {
   const router = useRouter();
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'lastUpdate', dir: -1 });
+  const [ownSort, setOwnSort] = useState<PaymentSort>({ key: 'lastUpdate', dir: -1 });
+  const controlled = !!sortProp && !!onSortChange;
+  const sort = controlled ? sortProp : ownSort;
+  const setSort = (fn: (s: PaymentSort) => PaymentSort) => (controlled ? onSortChange(fn(sort)) : setOwnSort(fn));
 
-  const rows = useMemo(
-    () =>
-      [...transactions].sort((a, b) => {
-        const va = sortValue(a, sort.key);
-        const vb = sortValue(b, sort.key);
-        return va < vb ? -sort.dir : va > vb ? sort.dir : 0;
-      }),
-    [transactions, sort],
-  );
+  // Controlled: rows arrive already sorted (and paged) from the parent.
+  const rows = useMemo(() => (controlled ? transactions : sortPayments(transactions, sort)), [transactions, sort, controlled]);
 
   const allChecked = rows.length > 0 && rows.every((r) => selected.has(r.id));
   const toggleAll = () => onSelectedChange(allChecked ? new Set() : new Set(rows.map((r) => r.id)));
