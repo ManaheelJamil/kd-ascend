@@ -21,7 +21,7 @@ import {
   type PaymentType,
 } from '@/lib/payments';
 
-type QuickFilter = 'all' | 'penalties' | 'payouts' | 'pending';
+type QuickFilter = 'all' | 'penalties' | 'payouts' | 'pending' | 'pendingPenalties';
 
 const PAGE_SIZE = 10;
 
@@ -137,6 +137,12 @@ export default function PaymentPage() {
     () => list.filter((t) => t.type === 'payout' && (t.status === 'draft' || t.status === 'pending')),
     [list],
   );
+  // Penalties not settled yet (Draft + Pending).
+  const pendingPenalties = useMemo(
+    () => list.filter((t) => t.type === 'penalty' && (t.status === 'draft' || t.status === 'pending')),
+    [list],
+  );
+  const pendingPenaltyTotal = pendingPenalties.reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
 
   // Live from Firestore; also creates any missing late-cancel penalties (safe to repeat).
   useEffect(() => {
@@ -171,6 +177,12 @@ export default function PaymentPage() {
       setTypeFilter('payout');
       return;
     }
+    if (key === 'pendingPenalties') {
+      // Pending penalties: every penalty not settled yet (Draft + Pending).
+      setStatus('all');
+      setTypeFilter('penalty');
+      return;
+    }
     // Pending payouts: every payout not paid yet (Draft + Pending).
     setStatus('all');
     setTypeFilter('payout');
@@ -188,7 +200,7 @@ export default function PaymentPage() {
     const needle = q.trim().toLowerCase();
     return list.filter(
       (t) =>
-        (quickFilter !== 'pending' || t.status === 'draft' || t.status === 'pending') &&
+        ((quickFilter !== 'pending' && quickFilter !== 'pendingPenalties') || t.status === 'draft' || t.status === 'pending') &&
         (status === 'all' || t.status === status) &&
         (typeFilter === 'all' || t.type === typeFilter) &&
         (!needle ||
@@ -270,7 +282,7 @@ export default function PaymentPage() {
         subtitle="Payouts when a job is closed; $50 penalties when a member cancels within 24h of the shift."
       />
 
-      <div className="grid grid-cols-1 gap-3 sm:gap-[22.5px] md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:gap-[22.5px] sm:grid-cols-2 xl:grid-cols-4">
         <StatTile
           label="Total Penalties"
           value={formatMoney(stats.totalPenalties)}
@@ -292,6 +304,14 @@ export default function PaymentPage() {
           tone="text-brand"
           active={quickFilter === 'pending'}
           onClick={() => applyQuickFilter('pending')}
+        />
+        <StatTile
+          label="Pending Penalties"
+          value={formatMoney(pendingPenaltyTotal)}
+          note={`${pendingPenalties.length} penalt${pendingPenalties.length === 1 ? 'y' : 'ies'} not settled yet`}
+          tone="text-danger"
+          active={quickFilter === 'pendingPenalties'}
+          onClick={() => applyQuickFilter('pendingPenalties')}
         />
       </div>
 
@@ -367,6 +387,8 @@ export default function PaymentPage() {
               ? 'No transactions yet.'
               : quickFilter === 'pending'
                 ? 'No pending payouts. Everything has been paid.'
+                : quickFilter === 'pendingPenalties'
+                  ? 'No pending penalties.'
                 : 'No transactions match your search.'
           }
         />
