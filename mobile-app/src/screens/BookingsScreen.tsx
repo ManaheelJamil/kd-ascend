@@ -6,7 +6,7 @@ import Text from '../components/AppText';
 import BottomNav, { navigateTab } from '../components/BottomNav';
 import { IconNavBookings } from '../components/AccountIcons';
 import { BookingCard, EmptyState } from '../components/JobParts';
-import { useCancelFlow, useMyBookings } from '../hooks/useJobs';
+import { useCancelFlow, useMyBookings, useNow } from '../hooks/useJobs';
 import { useAuth } from '../context/AuthContext';
 import {
   bookingState,
@@ -35,18 +35,18 @@ export default function BookingsScreen({ navigation, route }: ScreenProps<'Booki
   const { bookings, loading, error } = useMyBookings(user?.uid);
   const [tab, setTab] = useState<TabKey>(route.params?.tab ?? 'upcoming');
   const cancel = useCancelFlow();
+  const now = useNow();
 
   useEffect(() => {
     if (route.params?.tab) setTab(route.params.tab);
   }, [route.params?.tab]);
 
   const { upcoming, past } = useMemo(() => {
-    const now = Date.now();
     const start = (b: Booking) => eventStartMs(b.job) ?? 0;
     const up = bookings.filter((b) => isUpcoming(b, now)).sort((a, b) => start(a) - start(b)); // next shift first
     const pa = bookings.filter((b) => !isUpcoming(b, now)).sort((a, b) => start(b) - start(a)); // latest first
     return { upcoming: up, past: pa };
-  }, [bookings]);
+  }, [bookings, now]);
 
   const list = tab === 'upcoming' ? upcoming : past;
 
@@ -80,6 +80,7 @@ export default function BookingsScreen({ navigation, route }: ScreenProps<'Booki
       <FlatList
         data={list}
         keyExtractor={(b) => b.app.id + b.job.id}
+        extraData={now}
         contentContainerStyle={styles.content}
         ItemSeparatorComponent={() => <View style={{ height: 20 }} />}
         ListEmptyComponent={
@@ -100,7 +101,7 @@ export default function BookingsScreen({ navigation, route }: ScreenProps<'Booki
           )
         }
         renderItem={({ item }) => {
-          const state = bookingState(item);
+          const state = bookingState(item, now);
           const canCancel = (state === 'pending' || state === 'confirmed') && canCancelNow(item.job);
           return (
             <BookingCard

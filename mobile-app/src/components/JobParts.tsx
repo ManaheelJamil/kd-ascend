@@ -354,6 +354,7 @@ export function BookingCard({
 const BADGE: Record<BookingState, { label: string; bg: string; fg: string }> = {
   pending: { label: 'Pending', bg: jobColors.orangeTag, fg: colors.main },
   confirmed: { label: 'Confirmed', bg: jobColors.greenTag, fg: jobColors.green },
+  in_progress: { label: 'In Progress', bg: jobColors.blueTag, fg: jobColors.blue },
   completed: { label: 'Completed', bg: jobColors.greenTag, fg: jobColors.green },
   cancelled: { label: 'Cancelled', bg: jobColors.redTag, fg: colors.error },
   job_cancelled: { label: 'Job Cancelled', bg: jobColors.redTag, fg: colors.error },

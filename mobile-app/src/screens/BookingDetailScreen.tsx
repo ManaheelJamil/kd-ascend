@@ -17,7 +17,7 @@ import {
   StatusBadge,
 } from '../components/JobParts';
 import { IconCopy, TileCalendar, TileClock, TileClockTight, TileDollar } from '../components/JobIcons';
-import { useCancelFlow, useMyBookings } from '../hooks/useJobs';
+import { useCancelFlow, useMyBookings, useNow } from '../hooks/useJobs';
 import { useAuth } from '../context/AuthContext';
 import {
   bookingCode,
@@ -50,6 +50,7 @@ export default function BookingDetailScreen({ navigation, route }: ScreenProps<'
   const { bookings, loading } = useMyBookings(user?.uid);
   const [payments, setPayments] = useState<PaymentTransaction[]>([]);
   const cancel = useCancelFlow();
+  const now = useNow();
 
   useEffect(() => {
     if (!user?.uid) return;
@@ -81,7 +82,7 @@ export default function BookingDetailScreen({ navigation, route }: ScreenProps<'
   }
 
   const { job } = booking;
-  const state = bookingState(booking);
+  const state = bookingState(booking, now);
   const code = bookingCode(booking);
   const rate = rateLabel(job.salary);
   const rateText = `${rate.amount}${rate.unit ? '/hour' : ''}`;
@@ -168,6 +169,8 @@ export default function BookingDetailScreen({ navigation, route }: ScreenProps<'
           <Text style={styles.info}>Your booking was unsuccessful. Please make another booking!</Text>
         ) : state === 'job_cancelled' ? (
           <Text style={[styles.info, { color: colors.error }]}>The organiser cancelled this job.</Text>
+        ) : state === 'in_progress' ? (
+          <Text style={styles.info}>Your shift is in progress. If you need help, please contact the admin.</Text>
         ) : active && !canCancel ? (
           <Text style={styles.info}>
             Cancellation is closed because the shift starts in less than 1 hour 30 minutes. If you can’t make it, please contact the admin.

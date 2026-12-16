@@ -502,7 +502,14 @@ export function subscribeMyPayments(
 
 /* ------------------------------------------------------------------ booking state */
 
-export type BookingState = 'pending' | 'confirmed' | 'completed' | 'rejected' | 'cancelled' | 'job_cancelled';
+export type BookingState =
+  | 'pending'
+  | 'confirmed'
+  | 'in_progress'
+  | 'completed'
+  | 'rejected'
+  | 'cancelled'
+  | 'job_cancelled';
 
 /** What a member sees for one booking. */
 export function bookingState(b: Booking, now = Date.now()): BookingState {
@@ -512,6 +519,9 @@ export function bookingState(b: Booking, now = Date.now()): BookingState {
   if (b.app.status === 'approved') {
     const end = eventEndMs(b.job);
     if (b.job.status === 'closed' || (end != null && end < now)) return 'completed';
+    // Shift has started but not ended yet.
+    const start = eventStartMs(b.job);
+    if (start != null && start <= now) return 'in_progress';
     return 'confirmed';
   }
   return 'pending';
@@ -519,7 +529,7 @@ export function bookingState(b: Booking, now = Date.now()): BookingState {
 
 export function isUpcoming(b: Booking, now = Date.now()): boolean {
   const s = bookingState(b, now);
-  return s === 'pending' || s === 'confirmed';
+  return s === 'pending' || s === 'confirmed' || s === 'in_progress';
 }
 
 /* ------------------------------------------------------------------ actions */
