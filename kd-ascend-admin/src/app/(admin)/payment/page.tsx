@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Download, Filter, Search, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Download, Filter, Search, X } from 'lucide-react';
 import { PaymentStatusConfirmDialog } from '@/components/JobDialogs';
-import { PaymentsTable } from '@/components/PaymentsTable';
+import { PaymentsTable, sortPayments, type PaymentSort } from '@/components/PaymentsTable';
 import { useToast } from '@/components/Toast';
 import { Button, Card, PageShell, PageTitle, cn, ui } from '@/components/ui';
 import {
@@ -23,15 +23,77 @@ import {
 
 type QuickFilter = 'all' | 'penalties' | 'payouts' | 'pending';
 
+const PAGE_SIZE = 10;
+
+/** Prev / page numbers / next under the table. */
+function Pagination({ page, pages, total, onPage }: { page: number; pages: number; total: number; onPage: (p: number) => void }) {
+  if (total === 0) return null;
+  const from = (page - 1) * PAGE_SIZE + 1;
+  const to = Math.min(page * PAGE_SIZE, total);
+  // Numbers around the current page, with the first and last always shown.
+  const nums: (number | '…')[] = [];
+  for (let n = 1; n <= pages; n++) {
+    if (n === 1 || n === pages || Math.abs(n - page) <= 1) nums.push(n);
+    else if (nums[nums.length - 1] !== '…') nums.push('…');
+  }
+  const btn = 'grid h-9 min-w-9 place-items-center rounded-control border px-2 text-[14px] font-medium transition';
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-4">
+      <p className="text-[13.5px] text-muted">
+        Showing {from}–{to} of {total}
+      </p>
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => onPage(page - 1)}
+          disabled={page <= 1}
+          aria-label="Previous page"
+          className={cn(btn, 'border-line text-ink hover:bg-page disabled:opacity-40')}
+        >
+          <ChevronLeft className="size-4" />
+        </button>
+        {nums.map((n, i) =>
+          n === '…' ? (
+            <span key={`gap${i}`} className="px-1 text-muted">
+              …
+            </span>
+          ) : (
+            <button
+              key={n}
+              type="button"
+              onClick={() => onPage(n)}
+              aria-current={n === page ? 'page' : undefined}
+              className={cn(btn, n === page ? 'border-brand bg-brand text-white' : 'border-line text-ink hover:bg-page')}
+            >
+              {n}
+            </button>
+          ),
+        )}
+        <button
+          type="button"
+          onClick={() => onPage(page + 1)}
+          disabled={page >= pages}
+          aria-label="Next page"
+          className={cn(btn, 'border-line text-ink hover:bg-page disabled:opacity-40')}
+        >
+          <ChevronRight className="size-4" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function StatTile({
   label,
   value,
+  note,
   tone,
   active,
   onClick,
 }: {
   label: string;
   value: string;
+  note?: string;
   tone: string;
   active?: boolean;
   onClick: () => void;
@@ -47,6 +109,7 @@ function StatTile({
     >
       <span className="text-[13.5px] text-muted">{label}</span>
       <span className={cn('text-[22px] leading-9 font-bold sm:text-[27px]', tone)}>{value}</span>
+      {note ? <span className="text-[12.5px] text-muted">{note}</span> : null}
     </button>
   );
 }
@@ -64,9 +127,16 @@ export default function PaymentPage() {
   const [statusConfirm, setStatusConfirm] = useState<{ transaction: PaymentTransaction; next: PaymentStatus } | null>(
     null,
   );
+  const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<PaymentSort>({ key: 'lastUpdate', dir: -1 });
   const filterRef = useRef<HTMLDivElement>(null);
 
   const stats = useMemo(() => paymentStats(list), [list]);
+  // Payouts still to be paid: drafts (job closed, not checked yet) and pending (checked, not paid).
+  const pendingPayouts = useMemo(
+    () => list.filter((t) => t.type === 'payout' && (t.status === 'draft' || t.status === 'pending')),
+    [list],
+  );
 
   // Live from Firestore; also creates any missing late-cancel penalties (safe to repeat).
   useEffect(() => {
@@ -101,8 +171,9 @@ export default function PaymentPage() {
       setTypeFilter('payout');
       return;
     }
-    setStatus('pending');
-    setTypeFilter('all');
+    // Pending payouts: every payout not paid yet (Draft + Pending).
+    setStatus('all');
+    setTypeFilter('payout');
   };
 
   const setStatusFilter = (next: 'all' | PaymentStatus) => {
@@ -117,6 +188,7 @@ export default function PaymentPage() {
     const needle = q.trim().toLowerCase();
     return list.filter(
       (t) =>
+        (quickFilter !== 'pending' || t.status === 'draft' || t.status === 'pending') &&
         (status === 'all' || t.status === status) &&
         (typeFilter === 'all' || t.type === typeFilter) &&
         (!needle ||
@@ -125,7 +197,16 @@ export default function PaymentPage() {
             .toLowerCase()
             .includes(needle)),
     );
-  }, [list, q, status, typeFilter]);
+  }, [list, q, status, typeFilter, quickFilter]);
+
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  // Back to page 1 when the search or filters change; stay in range when rows disappear.
+  useEffect(() => setPage(1), [q, status, typeFilter, quickFilter]);
+  useEffect(() => setPage((p) => Math.min(p, pages)), [pages]);
+  const pageRows = useMemo(
+    () => sortPayments(filtered, sort).slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [filtered, sort, page],
+  );
 
   const requestStatusChange = (t: PaymentTransaction, next: PaymentStatus) => {
     if (next === t.status) return;
@@ -205,8 +286,9 @@ export default function PaymentPage() {
           onClick={() => applyQuickFilter('payouts')}
         />
         <StatTile
-          label="Pending Payout"
+          label="Pending Payouts"
           value={formatMoney(stats.pendingPayout)}
+          note={`${pendingPayouts.length} payout${pendingPayouts.length === 1 ? '' : 's'} waiting to be paid`}
           tone="text-brand"
           active={quickFilter === 'pending'}
           onClick={() => applyQuickFilter('pending')}
@@ -270,13 +352,25 @@ export default function PaymentPage() {
 
       <Card className="overflow-hidden">
         <PaymentsTable
-          transactions={filtered}
+          transactions={pageRows}
+          sort={sort}
+          onSortChange={(next) => {
+            setSort(next);
+            setPage(1);
+          }}
           selected={selected}
           onSelectedChange={setSelected}
           onStatusChange={requestStatusChange}
           statusBusy={statusBusy}
-          emptyText={list.length === 0 ? 'No transactions yet.' : 'No transactions match your search.'}
+          emptyText={
+            list.length === 0
+              ? 'No transactions yet.'
+              : quickFilter === 'pending'
+                ? 'No pending payouts. Everything has been paid.'
+                : 'No transactions match your search.'
+          }
         />
+        <Pagination page={page} pages={pages} total={filtered.length} onPage={(p) => setPage(Math.min(Math.max(1, p), pages))} />
       </Card>
 
       <PaymentStatusConfirmDialog
