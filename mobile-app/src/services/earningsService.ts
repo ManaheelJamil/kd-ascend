@@ -93,9 +93,12 @@ export function applyEarningsFilters(rows: EarningRow[], f: EarningsFilters): Ea
   return out;
 }
 
-/** Totals for the summary card: paid earnings, confirmed penalties, and the net. */
+/**
+ * Totals for the summary card: earnings (every payout once its job is completed, whatever its
+ * payment status), confirmed penalties, and the net.
+ */
 export function totals(rows: EarningRow[]) {
-  const earned = rows.filter((r) => r.label === 'Paid').reduce((n, r) => n + r.txn.amount, 0);
+  const earned = rows.filter((r) => r.txn.type === 'payout').reduce((n, r) => n + r.txn.amount, 0);
   const penalties = rows.filter((r) => r.label === 'Deducted').reduce((n, r) => n + r.txn.amount, 0);
   return { earned, penalties, net: earned - penalties };
 }

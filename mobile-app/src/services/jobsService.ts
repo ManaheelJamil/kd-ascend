@@ -122,22 +122,30 @@ function dateParts(eventDate: string): [number, number, number] | null {
   return [p[0], p[1], p[2]];
 }
 
-/** Shift start (local time). Without a readable time, the start of the event day. */
+/** Job times are Singapore wall-clock time (UTC+8, no daylight saving), whatever timezone the phone is set to. */
+export const JOB_TZ_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+/** Epoch ms for a Singapore date + minutes after midnight (minutes may exceed 1440). */
+export function singaporeMs(y: number, m: number, d: number, minutesAfterMidnight = 0): number {
+  return Date.UTC(y, m - 1, d) - JOB_TZ_OFFSET_MS + minutesAfterMidnight * 60_000;
+}
+
+/** Shift start (Singapore time). Without a readable time, the start of the event day. */
 export function eventStartMs(job: Pick<Job, 'eventDate' | 'eventTime'>): number | null {
   const d = dateParts(job.eventDate);
   if (!d) return null;
   const r = parseEventTimeRange(job.eventTime);
   const min = r ? r.startMin : 0;
-  return new Date(d[0], d[1] - 1, d[2], Math.floor(min / 60), min % 60).getTime();
+  return singaporeMs(d[0], d[1], d[2], min);
 }
 
-/** Shift end (local time). Without a readable time, the end of the event day. */
+/** Shift end (Singapore time). Without a readable time, the end of the event day. */
 export function eventEndMs(job: Pick<Job, 'eventDate' | 'eventTime'>): number | null {
   const d = dateParts(job.eventDate);
   if (!d) return null;
   const r = parseEventTimeRange(job.eventTime);
   const min = r ? r.endMin : 24 * 60 - 1;
-  return new Date(d[0], d[1] - 1, d[2], Math.floor(min / 60), min % 60).getTime();
+  return singaporeMs(d[0], d[1], d[2], min);
 }
 
 export function shiftHours(eventTime: string): number | null {
