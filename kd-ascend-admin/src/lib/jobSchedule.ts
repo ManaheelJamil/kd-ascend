@@ -50,6 +50,16 @@ export function eventStartMs(eventDate: string, eventTime: string): number | nul
   return new Date(y, m - 1, d, h, min, 0, 0).getTime();
 }
 
+/** Local wall-clock end of the shift; an overnight shift ends the next day. Null when the date or time can't be read. */
+export function eventEndMs(eventDate: string, eventTime: string): number | null {
+  const range = parseEventTimeRange(eventTime);
+  if (!range || !eventDate.trim()) return null;
+  const parts = eventDate.split('-').map((p) => Number.parseInt(p, 10));
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return null;
+  const [y, m, d] = parts;
+  return new Date(y, m - 1, d, 0, 0, 0, 0).getTime() + range.endMin * 60_000;
+}
+
 export function assumedHoursFromEventTime(eventTime: string, fallback = 6): number {
   const range = parseEventTimeRange(eventTime);
   if (!range) return fallback;

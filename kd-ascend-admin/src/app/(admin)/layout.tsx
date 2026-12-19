@@ -8,6 +8,7 @@ import { FullPageSpinner } from '@/components/ui';
 import { useAdminAuth } from '@/context/AdminAuth';
 import { UsersDataProvider } from '@/context/UsersData';
 import { ToastProvider } from '@/components/Toast';
+import AutoCloseJobs from '@/components/AutoCloseJobs';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { loading, admin } = useAdminAuth();
@@ -26,6 +27,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   return (
     <ToastProvider>
       <UsersDataProvider>
+        <AutoCloseJobs />
         <Sidebar open={menuOpen} onNavigate={() => setMenuOpen(false)} />
         {menuOpen ? (
           <div className="fixed inset-0 z-30 bg-black/30 lg:hidden" onClick={() => setMenuOpen(false)} aria-hidden />
