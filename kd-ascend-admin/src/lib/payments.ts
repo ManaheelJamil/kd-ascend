@@ -17,7 +17,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { applicationsReady, getJobApplications, type JobApplication } from './jobApplications';
-import { assumedHoursFromEventTime, eventStartMs } from './jobSchedule';
+import { assumedHoursFromEventTime, eventStartMs, singaporeMs } from './jobSchedule';
 import { getUserPayoutMethodLabel } from './users';
 import { getAllJobs, type Job } from './jobs';
 import { liveStore, todayIso, withoutUndefined } from './live';
@@ -270,7 +270,7 @@ export function findPaymentForApplication(
 export function isLateJobCancellation(job: Job, cancelledAtIso: string): boolean {
   // Unreadable time ("09:05"): count from the start of the day, the same as the app and server.
   const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(job.eventDate || '');
-  const start = eventStartMs(job.eventDate, job.eventTime) ?? (day ? new Date(+day[1], +day[2] - 1, +day[3]).getTime() : null);
+  const start = eventStartMs(job.eventDate, job.eventTime) ?? (day ? singaporeMs(+day[1], +day[2], +day[3]) : null);
   if (start == null) return false;
   const cancelled = new Date(cancelledAtIso).getTime();
   if (!Number.isFinite(cancelled) || cancelled >= start) return false;

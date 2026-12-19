@@ -38,7 +38,15 @@ export function formatEventTime(start24: string, end24: string): string {
   return start24 && end24 ? `${to12h(start24)} - ${to12h(end24)}` : '';
 }
 
-/** Local wall-clock start of the shift (event date + range start from eventTime). */
+/** Job times are Singapore wall-clock time (UTC+8, no daylight saving), whatever timezone the device or browser is in. */
+export const JOB_TZ_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+/** Epoch ms for a Singapore date + minutes after midnight (minutes may exceed 1440). */
+export function singaporeMs(y: number, m: number, d: number, minutesAfterMidnight = 0): number {
+  return Date.UTC(y, m - 1, d) - JOB_TZ_OFFSET_MS + minutesAfterMidnight * 60_000;
+}
+
+/** Singapore wall-clock start of the shift (event date + range start from eventTime). */
 export function eventStartMs(eventDate: string, eventTime: string): number | null {
   const range = parseEventTimeRange(eventTime);
   if (!range || !eventDate.trim()) return null;
@@ -47,17 +55,17 @@ export function eventStartMs(eventDate: string, eventTime: string): number | nul
   const [y, m, d] = parts;
   const h = Math.floor(range.startMin / 60);
   const min = range.startMin % 60;
-  return new Date(y, m - 1, d, h, min, 0, 0).getTime();
+  return singaporeMs(y, m, d, h * 60 + min);
 }
 
-/** Local wall-clock end of the shift; an overnight shift ends the next day. Null when the date or time can't be read. */
+/** Singapore wall-clock end of the shift; an overnight shift ends the next day. Null when the date or time can't be read. */
 export function eventEndMs(eventDate: string, eventTime: string): number | null {
   const range = parseEventTimeRange(eventTime);
   if (!range || !eventDate.trim()) return null;
   const parts = eventDate.split('-').map((p) => Number.parseInt(p, 10));
   if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return null;
   const [y, m, d] = parts;
-  return new Date(y, m - 1, d, 0, 0, 0, 0).getTime() + range.endMin * 60_000;
+  return singaporeMs(y, m, d, range.endMin);
 }
 
 export function assumedHoursFromEventTime(eventTime: string, fallback = 6): number {
