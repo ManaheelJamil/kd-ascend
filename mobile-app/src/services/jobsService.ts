@@ -57,6 +57,8 @@ export type JobApplication = {
   userUid: string;
   status: ApplicationStatus;
   cancelledAt?: string;
+  /** The status the booking had right before the member cancelled it (penalty only when 'approved'). */
+  cancelledFrom?: string;
   addedAt?: { toMillis?: () => number } | null;
   /** When the application was made (ms). */
   addedAtMs?: number;
@@ -381,6 +383,7 @@ export function subscribeMyApplications(
             userUid: String(a.userUid ?? ''),
             status: (a.status as ApplicationStatus) ?? 'pending',
             cancelledAt: typeof a.cancelledAt === 'string' ? a.cancelledAt : undefined,
+            cancelledFrom: typeof a.cancelledFrom === 'string' ? a.cancelledFrom : undefined,
             addedAt: (a.addedAt as JobApplication['addedAt']) ?? null,
             addedAtMs: tsMs(a.addedAt),
             statusUpdatedAtMs: tsMs(a.statusUpdatedAt) ?? tsMs(a.cancelledAtServer),
@@ -645,6 +648,7 @@ export async function cancelBooking(b: Booking): Promise<void> {
   await updateDoc(doc(db, 'jobs', b.job.id, 'applications', b.app.id), {
     status: 'cancelled',
     cancelledAt: new Date().toISOString(),
+    cancelledFrom: b.app.status,
     cancelledAtServer: serverTimestamp(),
     statusUpdatedAt: serverTimestamp(),
   });

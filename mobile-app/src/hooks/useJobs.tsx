@@ -62,7 +62,15 @@ function withLocalCancels(list: Booking[]): Booking[] {
       return b;
     }
     return b.app.status === 'pending' || b.app.status === 'approved'
-      ? { ...b, app: { ...b.app, status: 'cancelled', cancelledAt: b.app.cancelledAt ?? new Date().toISOString() } }
+      ? {
+          ...b,
+          app: {
+            ...b.app,
+            status: 'cancelled',
+            cancelledAt: b.app.cancelledAt ?? new Date().toISOString(),
+            cancelledFrom: b.app.cancelledFrom ?? b.app.status,
+          },
+        }
       : b;
   });
 }
@@ -262,7 +270,7 @@ export function useCancelFlow(onDone?: () => void) {
       setBooking(null);
       Alert.alert(
         'Booking cancelled',
-        isLateCancel(booking.job)
+        booking.app.status === 'approved' && isLateCancel(booking.job)
           ? 'Your booking has been cancelled. As it was within 24 hours of the shift, a $50 penalty has been deducted.'
           : 'Your booking has been cancelled.',
       );
@@ -286,7 +294,7 @@ export function useCancelFlow(onDone?: () => void) {
     <CancelBookingModal
       job={booking?.job ?? null}
       visible={!!booking}
-      late={booking ? isLateCancel(booking.job) : false}
+      late={booking ? booking.app.status === 'approved' && isLateCancel(booking.job) : false}
       busy={busy}
       onConfirm={confirm}
       onClose={() => !busy && setBooking(null)}

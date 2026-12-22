@@ -113,7 +113,10 @@ export function buildNotifications(
       });
     }
     if (b.app.status === 'cancelled') {
-      const late = b.app.cancelledAt ? isLateCancel(b.job, Date.parse(b.app.cancelledAt)) : false;
+      const late =
+        b.app.cancelledFrom === 'approved' && b.app.cancelledAt
+          ? isLateCancel(b.job, Date.parse(b.app.cancelledAt))
+          : false;
       list.push({
         id: `cancelled_${b.app.id}_${b.job.id}`,
         kind: 'error',
