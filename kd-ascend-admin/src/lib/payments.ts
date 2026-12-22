@@ -144,7 +144,12 @@ const paymentsStore = liveStore<PaymentTransaction[]>([], (set, fail) =>
     (snap) =>
       set(
         snap.docs
-          .map((d) => ({ ...(d.data() as Omit<PaymentTransaction, 'id'>), id: d.id }))
+          .map((d) => {
+            const data = d.data() as Omit<PaymentTransaction, 'id'>;
+            // Amounts can be stored as text; convert so totals add numbers, not strings.
+            const amount = Number(data.amount);
+            return { ...data, amount: Number.isFinite(amount) ? amount : 0, id: d.id };
+          })
           .sort((x, y) => millis(y.createdAt) - millis(x.createdAt) || y.txnId.localeCompare(x.txnId)),
       ),
     (e) => fail(e),

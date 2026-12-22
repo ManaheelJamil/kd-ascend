@@ -1,6 +1,8 @@
 import type { Timestamp } from 'firebase/firestore';
 import { displayName } from './format';
 import type { UserDoc } from './types';
+import type { JobApplication } from './jobApplications';
+import type { Job } from './jobs';
 
 /**
  * Admin bell notifications, worked out live from the `users` collection. It is a history: items stay
@@ -11,7 +13,17 @@ import type { UserDoc } from './types';
  * - a user approved, rejected or blocked (with who did it)
  * "Read" is remembered per admin in this browser.
  */
-export type AdminNotificationKind = 'added' | 'pending' | 'signup' | 'resubmitted' | 'approved' | 'rejected' | 'blocked';
+export type AdminNotificationKind =
+  | 'added'
+  | 'pending'
+  | 'signup'
+  | 'resubmitted'
+  | 'approved'
+  | 'rejected'
+  | 'blocked'
+  | 'applied'
+  | 'cancelled'
+  | 'completed';
 
 export type AdminNotification = {
   id: string;
@@ -133,6 +145,82 @@ export function buildAdminNotifications(users: UserDoc[], now = Date.now()): Adm
       });
     }
   }
+  return out
+    .filter((n) => now - n.at <= MAX_AGE)
+    .sort((a, b) => b.at - a.at)
+    .slice(0, MAX_ITEMS);
+}
+
+/** Milliseconds of a Firestore timestamp, or null while a serverTimestamp() is still pending. */
+function tsMs(t: Timestamp | null | undefined): number | null {
+  return t && typeof t.toMillis === 'function' ? t.toMillis() : null;
+}
+
+/**
+ * Job activity for the bell: who applied, who cancelled, and jobs that closed (completed).
+ * - applied: a member applied in the app (admin-added applicants are not listed here)
+ * - cancelled: a member cancelled their booking
+ * - completed: a job was closed (the shift ended, or the admin closed it); time = when it was closed
+ */
+export function buildActivityNotifications(
+  byJob: Map<string, JobApplication[]>,
+  jobs: Job[],
+  now = Date.now(),
+): AdminNotification[] {
+  const jobById = new Map(jobs.map((j) => [j.id, j]));
+  const out: AdminNotification[] = [];
+
+  for (const [jobId, apps] of byJob) {
+    const job = jobById.get(jobId);
+    const label = job?.jobId || jobId;
+    for (const app of apps) {
+      const name = app.name || app.email || 'A member';
+      const href = `/jobs/${jobId}`;
+      if (app.addedBy === 'app') {
+        const at = tsMs(app.addedAt) ?? (app.addedAt === null ? now : null);
+        if (at != null) {
+          out.push({
+            id: `applied:${jobId}:${app.id}`,
+            kind: 'applied',
+            title: 'Job application',
+            body: `${name} applied for ${label}${job?.title ? ` (${job.title})` : ''}.`,
+            href,
+            at,
+            badge: app.status === 'approved' ? 'Approved' : app.status === 'rejected' ? 'Rejected' : 'Pending',
+          });
+        }
+      }
+      if (app.status === 'cancelled') {
+        const at = app.cancelledAt ? Date.parse(app.cancelledAt) : null;
+        if (at != null && Number.isFinite(at)) {
+          out.push({
+            id: `cancelled:${jobId}:${app.id}:${at}`,
+            kind: 'cancelled',
+            title: 'Booking cancelled',
+            body: `${name} cancelled their booking for ${label}.`,
+            href,
+            at,
+          });
+        }
+      }
+    }
+  }
+
+  for (const job of jobs) {
+    if (job.status !== 'closed') continue;
+    const at = tsMs(job.updatedAt) ?? (job.updatedAt === null ? now : null);
+    if (at == null) continue;
+    const approved = (byJob.get(job.id) ?? []).filter((a) => a.status === 'approved').length;
+    out.push({
+      id: `completed:${job.id}:${at}`,
+      kind: 'completed',
+      title: 'Job completed',
+      body: `${job.jobId || job.id}${job.title ? ` (${job.title})` : ''} is closed${approved ? ` with ${approved} member${approved === 1 ? '' : 's'} approved` : ''}.`,
+      href: `/jobs/${job.id}`,
+      at,
+    });
+  }
+
   return out
     .filter((n) => now - n.at <= MAX_AGE)
     .sort((a, b) => b.at - a.at)
