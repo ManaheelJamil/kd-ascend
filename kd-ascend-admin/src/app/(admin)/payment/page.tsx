@@ -108,7 +108,15 @@ function StatTile({
       )}
     >
       <span className="text-[13.5px] text-muted">{label}</span>
-      <span className={cn('text-[22px] leading-9 font-bold sm:text-[27px]', tone)}>{value}</span>
+      <span
+        title={value}
+        className={cn(
+          'max-w-full truncate text-[clamp(1.0625rem,0.75rem+1.4vw,1.6875rem)] leading-9 font-bold',
+          tone,
+        )}
+      >
+        {value}
+      </span>
       {note ? <span className="text-[12.5px] text-muted">{note}</span> : null}
     </button>
   );
