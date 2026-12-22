@@ -236,6 +236,7 @@ export const bookingHandlers: Record<string, Handler> = {
       tx.update(appRef, {
         status: 'cancelled',
         cancelledAt: new Date(now).toISOString(),
+        cancelledFrom: app.status,
         cancelledAtServer: FieldValue.serverTimestamp(),
         statusUpdatedAt: FieldValue.serverTimestamp(),
       });
@@ -261,6 +262,8 @@ export const bookingHandlers: Record<string, Handler> = {
     const app = appSnap.data();
     if (!app || str(app.userUid) !== uid) throw new FnError('not-found', 'Booking not found.');
     if (app.status !== 'cancelled') return { penalty: false };
+    // Only a booking the admin had approved costs a penalty; a pending application cancelled for free.
+    if (str(app.cancelledFrom) !== 'approved') return { penalty: false };
     const job = jobSnap.data() ?? {};
 
     const tz = jobTimeZone();
