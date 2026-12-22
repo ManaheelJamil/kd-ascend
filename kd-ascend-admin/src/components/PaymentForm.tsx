@@ -261,12 +261,7 @@ export function PaymentForm({ payment }: { payment: PaymentTransaction }) {
             <div className="border-t border-line pt-4">
               <div className="flex items-end justify-between gap-3">
                 <span className="text-[15.8px] font-semibold text-ink">Final Amount</span>
-                <span
-                  title={formatMoney(totals.final)}
-                  className={`${ui.pageHeading} min-w-0 truncate text-right text-[clamp(1.25rem,0.9rem+1.6vw,2rem)] leading-tight`}
-                >
-                  {formatMoney(totals.final)}
-                </span>
+                <span className={`${ui.pageHeading} text-[clamp(1.25rem,0.9rem+1.6vw,2rem)]`}>{formatMoney(totals.final)}</span>
               </div>
               {cappedAtZero ? (
                 <p className="mt-2 text-[13px] text-muted">Deduction exceeds earnings; payout will be $0.00.</p>
