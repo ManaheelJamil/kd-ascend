@@ -37,7 +37,6 @@ import {
 import { BlacklistDialog, RejectDialog, RemoveBlacklistDialog } from '@/components/UserDialogs';
 import DocumentReviewModal from '@/components/DocumentReviewModal';
 import UserJobSummary from '@/components/UserJobSummary';
-import { TestPushButton } from '@/components/TestPushButton';
 import { EditContactModal, EditPersonalModal } from '@/components/EditUserModals';
 import { approveUser, listDocuments, subscribeUser, type UserDocument } from '@/lib/users';
 import { displayName, dob, initial, longDay, shortDay, shortId } from '@/lib/format';
@@ -171,7 +170,6 @@ export default function UserDetailsPage() {
           </div>
         </div>
         <div className="flex flex-wrap items-start gap-3">
-          <TestPushButton uid={user.uid} />
           <Link href={`/users/${user.uid}/edit`}>
             <Button variant="outline" size="lg" className="h-[51px] font-semibold">
               <SquarePen className="size-5" />
