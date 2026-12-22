@@ -2,10 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Ban, Bell, CircleCheck, CircleX, Clock, RotateCcw, UserPlus, UserRound } from 'lucide-react';
+import { Ban, Bell, Briefcase, CalendarCheck, CalendarX, CircleCheck, CircleX, Clock, RotateCcw, UserPlus, UserRound } from 'lucide-react';
 import { useAdminAuth } from '@/context/AdminAuth';
 import { useUsersData } from '@/context/UsersData';
+import { subscribeAllApplications, type JobApplication } from '@/lib/jobApplications';
+import { subscribeJobs, type Job } from '@/lib/jobs';
 import {
+  buildActivityNotifications,
   buildAdminNotifications,
   loadSeenAt,
   saveSeenAt,
@@ -23,6 +26,9 @@ const ICON: Record<AdminNotificationKind, { icon: typeof Bell; tone: string }> =
   approved: { icon: CircleCheck, tone: 'bg-success/10 text-success' },
   rejected: { icon: CircleX, tone: 'bg-danger/10 text-danger' },
   blocked: { icon: Ban, tone: 'bg-ink/10 text-ink' },
+  applied: { icon: Briefcase, tone: 'bg-brand/10 text-brand' },
+  cancelled: { icon: CalendarX, tone: 'bg-danger/10 text-danger' },
+  completed: { icon: CalendarCheck, tone: 'bg-success/10 text-success' },
 };
 
 const BADGE: Record<NonNullable<AdminNotification['badge']>, string> = {
@@ -55,7 +61,25 @@ export function NotificationsMenu() {
     return () => window.clearInterval(t);
   }, []);
 
-  const items = useMemo(() => buildAdminNotifications(users, now), [users, now]);
+  // Job activity (applications, cancellations, closed jobs), kept live.
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [appsByJob, setAppsByJob] = useState<Map<string, JobApplication[]>>(new Map());
+  useEffect(() => {
+    const unsubJobs = subscribeJobs(setJobs, () => undefined);
+    const unsubApps = subscribeAllApplications(setAppsByJob, () => undefined);
+    return () => {
+      unsubJobs();
+      unsubApps();
+    };
+  }, []);
+
+  const items = useMemo(
+    () =>
+      [...buildAdminNotifications(users, now), ...buildActivityNotifications(appsByJob, jobs, now)]
+        .sort((a, b) => b.at - a.at)
+        .slice(0, 150),
+    [users, appsByJob, jobs, now],
+  );
   const unread = items.filter((n) => n.at > seenAt).length;
   const shown = tab === 'pending' ? items.filter((n) => n.badge === 'Pending' && (n.kind === 'pending' || n.kind === 'resubmitted')) : items;
 
