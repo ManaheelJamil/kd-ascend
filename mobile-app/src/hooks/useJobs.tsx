@@ -108,7 +108,7 @@ export function useMyBookings(uid: string | undefined) {
   return { bookings, loading, error };
 }
 
-export type ApplyState = { label: string; disabled: boolean; reason?: string };
+export type ApplyState = { label: string; disabled: boolean; reason?: string; tone?: 'success' };
 
 /**
  * Jobs applied for in this session, until the live bookings list catches up. Lets the button
@@ -121,7 +121,7 @@ const APPLIED_NOW_MS = 2 * 60 * 1000;
 export function applyState(job: Job, bookings: Booking[]): ApplyState {
   const mine = bookings.find((b) => b.job.id === job.id);
   if (mine?.app.status === 'pending') return { label: 'Applied', disabled: true };
-  if (mine?.app.status === 'approved') return { label: 'Booked', disabled: true };
+  if (mine?.app.status === 'approved') return { label: 'Booked', disabled: true, tone: 'success' };
   if (mine?.app.status === 'rejected') return { label: 'Not Selected', disabled: true };
   // Cancelled once = can't apply for this job again.
   if (mine?.app.status === 'cancelled') return { label: 'Cancelled', disabled: true };

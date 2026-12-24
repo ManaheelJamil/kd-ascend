@@ -25,7 +25,7 @@ import type { ScreenProps } from '../navigation/types';
 /** Search (Figma 197:5486): search box with filters, result count, "Sort by", job cards. */
 export default function JobSearchScreen({ navigation }: ScreenProps<'JobSearch'>) {
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const { jobs, loading } = useOpenJobs(user?.uid);
   const { bookings } = useMyBookings(user?.uid);
   const [query, setQuery] = useState('');
@@ -119,6 +119,7 @@ export default function JobSearchScreen({ navigation }: ScreenProps<'JobSearch'>
               }}
               actionLabel={st.label}
               actionDisabled={st.disabled}
+              actionTone={st.tone && profile?.status === 'approved' ? st.tone : undefined}
               onAction={() => apply.start(item)}
             />
           );

@@ -133,6 +133,7 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
               }}
               actionLabel={st.label}
               actionDisabled={st.disabled}
+              actionTone={st.tone && profile?.status === 'approved' ? st.tone : undefined}
               onAction={() => apply.start(item)}
             />
           );
