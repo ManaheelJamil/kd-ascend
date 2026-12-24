@@ -59,6 +59,7 @@ import JobTick from '../assets/figma/jobs/tick.svg';
 import JobToggle from '../assets/figma/jobs/toggle.svg';
 import JobToggleOff from '../assets/figma/jobs/toggle-off.svg';
 import JobVerified from '../assets/figma/jobs/verified.svg';
+import JobVerifiedGrey from '../assets/figma/jobs/verified-grey.svg';
 import JobWarning from '../assets/figma/jobs/warning.svg';
 
 // Earnings (Figma 196:4501) and Notifications (196:2673), exported from the Figma file.
@@ -142,6 +143,7 @@ export const JobSvg = {
   Toggle: JobToggle,
   ToggleOff: JobToggleOff,
   Verified: JobVerified,
+  VerifiedGrey: JobVerifiedGrey,
   Warning: JobWarning,
 };
 

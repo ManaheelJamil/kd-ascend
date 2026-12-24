@@ -35,7 +35,9 @@ export const IconArrowRightWhite = () => <JobSvg.ArrowWhite />;
 /* Home header */
 /** Bell button (44pt); the red dot shows only when there are unread notifications. */
 export const IconBell = ({ dot = false }: { dot?: boolean }) => (dot ? <JobSvg.Bell /> : <JobSvg.BellPlain />);
-export const IconVerified = () => <JobSvg.Verified />;
+/** Green tick when the account is approved; grey until the admin approves it again. */
+export const IconVerified = ({ approved = true }: { approved?: boolean }) =>
+  approved ? <JobSvg.Verified /> : <JobSvg.VerifiedGrey />;
 export const IconSearch = () => (
   <Box size={27}>
     <JobSvg.Search />
