@@ -198,9 +198,10 @@ export function paymentStats(list: PaymentTransaction[] = getPaymentTransactions
   let pendingPayout = 0;
   for (const t of list) {
     if (t.type === 'penalty') totalPenalties += t.amount;
-    else if (t.type === 'payout' && t.status === 'completed') totalPayouts += t.amount;
-    else if (t.type === 'payout' && (t.status === 'pending' || t.status === 'draft')) {
-      pendingPayout += t.amount;
+    else if (t.type === 'payout' && t.status !== 'failed') {
+      // Total Payouts counts every payout (paid or not); failed ones are left out.
+      totalPayouts += t.amount;
+      if (t.status === 'pending' || t.status === 'draft') pendingPayout += t.amount;
     }
   }
   return { totalPenalties, totalPayouts, pendingPayout };
