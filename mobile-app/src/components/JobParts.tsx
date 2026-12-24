@@ -210,12 +210,15 @@ export function CardButtons({
   actionLabel,
   onAction,
   actionDisabled,
+  actionTone,
   style,
 }: {
   onDetail: () => void;
   actionLabel?: string;
   onAction?: () => void;
   actionDisabled?: boolean;
+  /** 'success' = green (approved booking), even though the button is disabled. */
+  actionTone?: 'success';
   style?: StyleProp<ViewStyle>;
 }) {
   return (
@@ -236,7 +239,8 @@ export function CardButtons({
           accessibilityState={{ disabled: !!actionDisabled }}
           style={({ pressed }) => [
             styles.actionBtn,
-            actionDisabled && { backgroundColor: jobColors.field },
+            actionTone === 'success' && { backgroundColor: jobColors.green },
+            actionDisabled && actionTone !== 'success' && { backgroundColor: jobColors.field },
             pressed && !actionDisabled && { opacity: 0.85 },
           ]}
         >
@@ -255,12 +259,14 @@ export function JobCard({
   actionLabel,
   onAction,
   actionDisabled,
+  actionTone,
 }: {
   job: Job;
   onDetail: () => void;
   actionLabel: string;
   onAction: () => void;
   actionDisabled?: boolean;
+  actionTone?: 'success';
 }) {
   const rate = rateLabel(job.salary);
   return (
@@ -296,7 +302,13 @@ export function JobCard({
         {NOTE_TEXT}
       </Text>
       <SlotsRow job={job} />
-      <CardButtons onDetail={onDetail} actionLabel={actionLabel} onAction={onAction} actionDisabled={actionDisabled} />
+      <CardButtons
+        onDetail={onDetail}
+        actionLabel={actionLabel}
+        onAction={onAction}
+        actionDisabled={actionDisabled}
+        actionTone={actionTone}
+      />
     </View>
   );
 }
