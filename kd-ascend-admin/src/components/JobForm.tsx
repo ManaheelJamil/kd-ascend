@@ -212,7 +212,8 @@ export function JobForm(props: JobFormProps) {
 
   useEffect(() => {
     const unsub = subscribeCorporates(
-      (list) => setCorporates(list),
+      // Only approved corporates (status 'active') can be picked for a job.
+      (list) => setCorporates(list.filter((c) => c.status === 'active')),
       () => setCorporates([]),
     );
     return () => unsub();
