@@ -45,7 +45,7 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
             <Text style={styles.avatarText}>{initials(name)}</Text>
           </View>
           <View style={styles.verified} accessibilityLabel="Verified">
-            <IconVerified />
+            <IconVerified approved={profile?.status === 'approved'} />
           </View>
         </View>
         <Text style={styles.hello} numberOfLines={1}>
