@@ -328,8 +328,8 @@ export function subscribeOpenJobs(
       const run = ++latest;
       const now = Date.now();
       const all = snap.docs
-        .map((d) => toJob(d.id, d.data() as Record<string, unknown>))
-        .filter((j) => (eventEndMs(j) ?? Number.MAX_SAFE_INTEGER) > now);
+        .map((d: { id: string; data: () => unknown }) => toJob(d.id, d.data() as Record<string, unknown>))
+        .filter((j: Job) => (eventEndMs(j) ?? Number.MAX_SAFE_INTEGER) > now);
       const corporates = [...new Set<string>(all.map((j: Job) => j.corporateId))];
       const blocked = new Set<string>();
       await Promise.all(
@@ -340,8 +340,8 @@ export function subscribeOpenJobs(
       if (run !== latest) return;
       onData(
         all
-          .filter((j) => !blocked.has(j.corporateId))
-          .sort((a, b) => (eventStartMs(a) ?? 0) - (eventStartMs(b) ?? 0)),
+          .filter((j: Job) => !blocked.has(j.corporateId))
+          .sort((a: Job, b: Job) => (eventStartMs(a) ?? 0) - (eventStartMs(b) ?? 0)),
       );
     },
     (e) => onError?.(e),
@@ -373,9 +373,9 @@ export function subscribeMyApplications(
 ): () => void {
   return onSnapshot(
     query(collectionGroup(db, 'applications'), where('userUid', '==', uid)),
-    (snap) =>
+    (snap: { docs: { id: string; data: () => unknown; ref: { parent: { parent: { id: string } | null } } }[] }) =>
       onData(
-        snap.docs.map((d) => {
+        snap.docs.map((d: { id: string; data: () => unknown; ref: { parent: { parent: { id: string } | null } } }) => {
           const a = d.data() as Record<string, unknown>;
           return {
             id: d.id,
@@ -475,9 +475,9 @@ export function subscribeMyPayments(
 ): () => void {
   return onSnapshot(
     query(collection(db, 'paymentTransactions'), where('userUid', '==', uid)),
-    (snap) => {
+    (snap: { docs: { id: string; data: () => unknown }[] }) => {
       const rows = snap.docs
-        .map((d) => {
+        .map((d: { id: string; data: () => unknown }) => {
           const t = d.data() as Record<string, unknown>;
           return {
             id: d.id,
