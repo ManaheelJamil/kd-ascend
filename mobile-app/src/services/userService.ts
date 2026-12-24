@@ -180,8 +180,13 @@ export const replaceIdentityDocuments = (
     updatedAt: serverTimestamp(),
   });
 
-/** Payment Details: switch between PayNow and bank transfer or change the details. */
+/** Payment Details: switch between PayNow and bank transfer or change the details. Sends the account back to review. */
 export const updatePayout = (uid: string, payout: Payout) =>
-  updateDoc(userRef(uid), { payout, updatedAt: serverTimestamp() });
+  updateDoc(userRef(uid), {
+    payout,
+    status: 'under_review',
+    submittedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
 
 export { userRef };
