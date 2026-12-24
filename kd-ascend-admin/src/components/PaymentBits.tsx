@@ -163,11 +163,11 @@ export function PaymentCompleteConfirmDialog({
           ) : null}
         </p>
         {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
-        <div className="mt-6 flex gap-3">
-          <Button size="lg" className="flex-1" loading={busy} onClick={run}>
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+          <Button size="lg" className="w-full sm:flex-1" loading={busy} onClick={run}>
             Yes, make payment
           </Button>
-          <Button variant="outline" size="lg" onClick={onClose} className="font-medium">
+          <Button variant="outline" size="lg" onClick={onClose} className="w-full font-medium sm:flex-1">
             Cancel
           </Button>
         </div>
