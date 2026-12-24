@@ -10,9 +10,9 @@ import { shortDayFromIso } from '@/lib/format';
 
 function SummaryRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between">
-      <span className="text-[15.8px] text-white">{label}</span>
-      <span className="text-[22.5px] font-bold text-white">{value}</span>
+    <div className="flex items-center justify-between gap-3">
+      <span className="shrink-0 text-[15.8px] text-white">{label}</span>
+      <span className="min-w-0 text-right font-bold break-all text-white text-[clamp(1rem,0.85rem+1vw,1.40625rem)]">{value}</span>
     </div>
   );
 }
